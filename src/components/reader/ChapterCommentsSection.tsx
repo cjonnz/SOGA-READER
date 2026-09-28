@@ -56,7 +56,7 @@ export const ChapterCommentsSection: React.FC<ChapterCommentsSectionProps> = ({
           user_id: item.user_id || item.usuario_id || 'anonymous',
           user_name: item.user_name || item.autor || item.nome_leitor || 'Leitor SÖGA',
           user_avatar: item.user_avatar || item.avatar_url || currentUser.avatar_url,
-          user_role: item.user_role || (item.is_official ? 'EDITOR' : 'READER'),
+          user_role: 'READER',
           series_id: item.series_id || item.obra_id || seriesId,
           chapter_id: item.chapter_id || item.capitulo_id || chapterId,
           text: item.text || item.conteudo || item.texto || '',
@@ -237,11 +237,6 @@ export const ChapterCommentsSection: React.FC<ChapterCommentsSectionProps> = ({
           <span className="font-sans text-xs font-semibold text-neutral-700 dark:text-neutral-300">
             {currentUser.name}
           </span>
-          {currentUser.role === 'SUPER_ADMIN' && (
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FF5500]/15 text-[#FF5500] font-mono font-bold uppercase tracking-wider">
-              Admin
-            </span>
-          )}
         </div>
 
         <div className="relative">

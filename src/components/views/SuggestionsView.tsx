@@ -163,14 +163,14 @@ export const SuggestionsView: React.FC = () => {
                   <span>{new Date(sug.created_at).toLocaleDateString('pt-BR')}</span>
                 </div>
 
-                {/* Admin Official Response */}
-                {sug.admin_response && (
+                {/* Editorial Team Official Response */}
+                {sug.official_response && (
                   <div className="mt-3 p-3 rounded-md bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200/80 dark:border-neutral-700/80 text-xs">
                     <span className="font-bold text-neutral-900 dark:text-neutral-100 block mb-0.5">
                       Resposta da Equipe Editorial SÖGA:
                     </span>
                     <p className="text-neutral-700 dark:text-neutral-300">
-                      {sug.admin_response}
+                      {sug.official_response}
                     </p>
                   </div>
                 )}

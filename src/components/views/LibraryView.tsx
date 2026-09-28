@@ -74,10 +74,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           >
             <span>{tab.label}</span>
             <span
-              className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+              className={`text-xs px-2 py-0.5 rounded-full font-mono ${
                 activeTab === tab.key
                   ? 'bg-white/20 text-white'
-                  : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400'
+                  : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300 font-semibold'
               }`}
             >
               {tab.count}
@@ -107,19 +107,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               
               {is_favorite && (
                 <div className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-rose-400 backdrop-blur-xs">
-                  <Heart size={12} fill="currentColor" />
+                  <Heart size={14} fill="currentColor" />
                 </div>
               )}
 
               <div>
-                <span className="text-[10px] font-semibold text-neutral-400 uppercase font-sans">
+                <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-400 uppercase font-sans block">
                   {status === 'READING' ? 'Lendo' : status === 'COMPLETED' ? 'Concluído' : 'Quero Ler'}
                 </span>
-                <h3 className="font-serif text-sm font-semibold text-neutral-900 dark:text-neutral-100 line-clamp-1 group-hover:text-neutral-600 dark:group-hover:text-neutral-300 transition-colors">
+                <h3 className="font-serif text-base font-bold text-neutral-900 dark:text-neutral-100 line-clamp-1 group-hover:text-[#FF5500] transition-colors mt-0.5">
                   {series.title}
                 </h3>
-                <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 mt-1 font-sans">
-                  <span>★ {series.rating_avg.toFixed(1)}</span>
+                <div className="flex items-center justify-between text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 mt-1 font-sans">
+                  <span className="font-medium text-amber-600 dark:text-amber-400">★ {series.rating_avg.toFixed(1)}</span>
                   <span>{series.chapters_count} cap.</span>
                 </div>
               </div>

@@ -37,6 +37,7 @@ import { SogaSymbol } from '../ui/SogaLogo';
 import { OfflineManagerModal } from '../offline/OfflineManagerModal';
 import { ChapterCommentsSection } from './ChapterCommentsSection';
 import { ReaderModeSelector, ReaderDisplayMode } from './ReaderModeSelector';
+import { ComicPageViewer } from './ComicPageViewer';
 
 interface ReaderEngineProps {
   series: Series;
@@ -722,11 +723,10 @@ export const ReaderEngine: React.FC<ReaderEngineProps> = ({
                 className="w-full relative shadow-2xl transition-transform duration-100 animate-reader-fade"
                 style={{ transform: `scale(${settings.zoomScale})`, transformOrigin: 'top center' }}
               >
-                <img
+                <ComicPageViewer
                   src={p.image_url}
-                  alt={`Página ${p.page_number}`}
-                  loading="lazy"
-                  className="w-full h-auto object-contain block"
+                  pageNumber={p.page_number}
+                  className="w-full h-auto block"
                 />
               </div>
             ))}
@@ -793,20 +793,20 @@ export const ReaderEngine: React.FC<ReaderEngineProps> = ({
               {/* Left page */}
               {pages[currentPage - 1] && (
                 <div className="relative max-h-[90vh] shadow-2xl rounded-xs overflow-hidden">
-                  <img
+                  <ComicPageViewer
                     src={pages[currentPage - 1].image_url}
-                    alt={`Página ${currentPage}`}
-                    className="h-[88vh] w-auto object-contain block"
+                    pageNumber={currentPage}
+                    className="h-[88vh] w-auto block"
                   />
                 </div>
               )}
               {/* Right page */}
               {currentPage < totalPages && pages[currentPage] && (
                 <div className="relative max-h-[90vh] shadow-2xl rounded-xs overflow-hidden">
-                  <img
+                  <ComicPageViewer
                     src={pages[currentPage].image_url}
-                    alt={`Página ${currentPage + 1}`}
-                    className="h-[88vh] w-auto object-contain block"
+                    pageNumber={currentPage + 1}
+                    className="h-[88vh] w-auto block"
                   />
                 </div>
               )}
@@ -887,10 +887,10 @@ export const ReaderEngine: React.FC<ReaderEngineProps> = ({
                   transform: `scale(${settings.zoomScale})`,
                 }}
               >
-                <img
+                <ComicPageViewer
                   src={pages[currentPage - 1].image_url}
-                  alt={`Página ${currentPage}`}
-                  className={`object-contain rounded-xs shadow-2xl transition-all ${
+                  pageNumber={currentPage}
+                  className={`rounded-xs shadow-2xl transition-all ${
                     settings.fit === 'FIT_HEIGHT' 
                       ? 'h-[90vh] w-auto' 
                       : settings.fit === 'FIT_WIDTH' 

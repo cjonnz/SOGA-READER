@@ -18,7 +18,7 @@ export type ReaderMode = 'PAGE' | 'DOUBLE_PAGE' | 'VERTICAL' | 'WEBTOON' | 'AUTO
 
 export type AgeRating = 'LIVRE' | '12+' | '14+' | '16+' | '18+';
 
-export type UserRole = 'SUPER_ADMIN' | 'EDITOR' | 'MODERATOR' | 'ANALYST' | 'READER';
+export type UserRole = 'READER';
 
 export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'BLOCKED' | 'SUSPENDED';
 
@@ -112,7 +112,7 @@ export interface Series {
   views_total: number;
   chapters_count: number;
   source_license?: string;
-  admin_notes?: string;
+  editorial_notes?: string;
   score?: number;
   views_count?: number;
   synopsis?: string;
@@ -260,7 +260,7 @@ export interface Suggestion {
   status: SuggestionStatus;
   votes_count: number;
   user_has_voted?: boolean;
-  admin_response?: string;
+  official_response?: string;
   is_pinned?: boolean;
   created_at: string;
   updated_at: string;
@@ -268,8 +268,8 @@ export interface Suggestion {
 
 export interface AuditLog {
   id: string;
-  admin_user_id: string;
-  admin_name: string;
+  user_id: string;
+  user_name: string;
   action: string;
   entity_type: 'SERIES' | 'CHAPTER' | 'PAGE' | 'USER' | 'COMMENT' | 'SUGGESTION' | 'SETTINGS';
   entity_id: string;

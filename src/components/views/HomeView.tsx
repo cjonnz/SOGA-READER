@@ -22,13 +22,15 @@ import { RecommendationEngine } from '../../services/recommendationEngine';
 import { SogaSymbol } from '../ui/SogaLogo';
 import { CachedImage } from '../ui/CachedImage';
 import { preloadPosters } from '../../services/imageCache';
+import { HomeBadgesWidget } from '../badges/HomeBadgesWidget';
 
 interface HomeViewProps {
   onSelectSeries: (seriesId: string) => void;
   onOpenReader: (seriesId: string, chapterId: string, initialPage?: number) => void;
   onNavigateExplore: () => void;
   onNavigateRecommendations?: () => void;
-  onNavigateAdmin?: () => void;
+  onOpenAuthModal?: () => void;
+  onNavigateProfile?: () => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -36,7 +38,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenReader,
   onNavigateExplore,
   onNavigateRecommendations,
-  onNavigateAdmin,
+  onOpenAuthModal,
+  onNavigateProfile,
 }) => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
@@ -48,7 +51,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const suggestionsScrollRef = useRef<HTMLDivElement>(null);
 
   const currentUser = sogaStorage.getCurrentUser();
-  const isAdmin = currentUser?.email && currentUser.email.toLowerCase() === 'jonjoaoneves@gmail.com';
 
   const allSeries = sogaStorage.getSeries().filter((s) => s.publication_status === 'PUBLISHED');
   const allChapters = sogaStorage.getChapters();
@@ -258,23 +260,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     className="w-full h-full object-cover transform group-hover/poster:scale-105 transition-transform duration-500"
                   />
                   {/* Top Origin Tag */}
-                  <div className="absolute top-2.5 left-2.5 px-2 py-1 rounded-md bg-black/75 backdrop-blur-md border border-white/15 text-[10px] font-bold text-white uppercase tracking-wider flex items-center gap-1 shadow-md">
+                  <div className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-black/80 backdrop-blur-md border border-white/20 text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5 shadow-md">
                     <span>{getOriginInfo(currentFeatured.type).flag}</span>
                     <span>{getOriginInfo(currentFeatured.type).label}</span>
                   </div>
 
                   {/* Rating Tag */}
-                  <div className="absolute top-2.5 right-2.5 px-2 py-1 rounded-md bg-black/75 backdrop-blur-md border border-amber-400/30 text-amber-400 text-xs font-bold flex items-center gap-1 shadow-md">
-                    <Star size={12} fill="currentColor" />
+                  <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-black/80 backdrop-blur-md border border-amber-400/40 text-amber-400 text-xs sm:text-sm font-bold flex items-center gap-1 shadow-md">
+                    <Star size={14} fill="currentColor" />
                     <span>{currentFeatured.rating_avg.toFixed(1)}</span>
                   </div>
 
                   {/* Bottom Ribbon */}
-                  <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black via-black/80 to-transparent flex items-center justify-between text-[11px]">
-                    <span className="font-bold text-white text-[10px] uppercase tracking-wider bg-[#FF5500] px-1.5 py-0.5 rounded">
+                  <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black via-black/80 to-transparent flex items-center justify-between text-xs">
+                    <span className="font-bold text-white text-xs uppercase tracking-wider bg-[#FF5500] px-2 py-0.5 rounded-md shadow-xs">
                       Destaque
                     </span>
-                    <span className="text-neutral-300 text-[10px] font-mono">
+                    <span className="text-neutral-200 text-xs font-mono font-medium">
                       {currentFeatured.status === 'ONGOING' ? 'Em Lançamento' : 'Completo'}
                     </span>
                   </div>
@@ -284,12 +286,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
               {/* Title & Metadata Details */}
               <div className="flex-1 min-w-0 space-y-4 text-center md:text-left">
                 {/* Badges strip */}
-                <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 text-xs">
-                  <span className="px-2.5 py-0.5 rounded-md bg-[#FF5500]/20 text-[#FF5500] border border-[#FF5500]/40 font-bold uppercase tracking-wider text-[10px]">
+                <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 text-xs sm:text-sm">
+                  <span className="px-3 py-1 rounded-lg bg-[#FF5500]/20 text-[#FF5500] border border-[#FF5500]/40 font-bold uppercase tracking-wider text-xs">
                     ★ Escolha Editorial SÖGA
                   </span>
-                  <span className="text-neutral-300 font-medium inline-flex items-center gap-1 text-xs">
-                    <Eye size={13} className="text-neutral-400" />
+                  <span className="text-neutral-300 font-medium inline-flex items-center gap-1.5 text-xs sm:text-sm">
+                    <Eye size={15} className="text-neutral-400" />
                     <span>{currentFeatured.views_total.toLocaleString('pt-BR')} leituras</span>
                   </span>
                   <span className="text-neutral-500">·</span>
@@ -421,6 +423,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
       )}
 
+      {/* Widget de Conquistas & Marcas do Leitor (Specification 7.1) */}
+      <HomeBadgesWidget 
+        onOpenAuthModal={onOpenAuthModal}
+        onNavigateProfile={onNavigateProfile}
+      />
+
       {/* ========================================================
           2. BARRA DE GÊNEROS & CATEGORIAS RÁPIDAS (Estilo Manga Livre)
           ======================================================== */}
@@ -495,13 +503,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                   <div className="flex flex-col justify-between flex-1 min-w-0">
                     <div>
-                      <span className="text-[10px] font-bold text-[#FF5500] uppercase tracking-wider">
+                      <span className="text-xs font-bold text-[#FF5500] uppercase tracking-wider">
                         {series.type}
                       </span>
-                      <h3 className="font-serif text-sm font-bold text-[#0F172A] dark:text-white truncate group-hover:text-[#FF5500] transition-colors mt-0.5">
+                      <h3 className="font-serif text-base font-bold text-[#0F172A] dark:text-white truncate group-hover:text-[#FF5500] transition-colors mt-0.5">
                         {series.title}
                       </h3>
-                      <p className="font-sans text-xs text-neutral-500 dark:text-neutral-400 mt-1">
+                      <p className="font-sans text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 mt-1 font-medium">
                         Capítulo {chapter.number} · Pág. {prog.page}
                       </p>
                     </div>
@@ -601,7 +609,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       alt={series.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
-                    <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 backdrop-blur-xs text-[9px] font-bold text-white uppercase">
+                    <div className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-xs text-xs font-bold text-white uppercase shadow-xs">
                       {origin.flag}
                     </div>
                   </div>
@@ -609,24 +617,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   {/* Body & Direct Chapter Action Buttons */}
                   <div className="flex-1 min-w-0 flex flex-col justify-between">
                     <div>
-                      <div className="flex items-center justify-between text-[11px] text-neutral-400 mb-0.5">
-                        <span className="font-semibold text-[#FF5500] uppercase text-[10px] tracking-wider">
+                      <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 mb-0.5">
+                        <span className="font-semibold text-[#FF5500] uppercase text-xs tracking-wider">
                           {origin.label}
                         </span>
-                        <span className="text-[10px] text-neutral-400 font-mono">
+                        <span className="text-xs text-neutral-500 dark:text-neutral-400 font-mono font-medium">
                           {formatRelativeTime(latestUpdate)}
                         </span>
                       </div>
 
                       <h3
                         onClick={() => onSelectSeries(series.id)}
-                        className="font-serif text-sm font-bold text-[#0F172A] dark:text-white truncate group-hover:text-[#FF5500] transition-colors cursor-pointer"
+                        className="font-serif text-base font-bold text-[#0F172A] dark:text-white truncate group-hover:text-[#FF5500] transition-colors cursor-pointer"
                         title={series.title}
                       >
                         {series.title}
                       </h3>
 
-                      <p className="text-[11px] text-neutral-500 truncate mt-0.5">
+                      <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 truncate mt-0.5">
                         {series.genres.slice(0, 3).join(' · ')}
                       </p>
                     </div>
@@ -637,22 +645,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <button
                           key={chap.id}
                           onClick={() => onOpenReader(series.id, chap.id)}
-                          className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center justify-between cursor-pointer ${
+                          className={`w-full px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center justify-between cursor-pointer ${
                             cIdx === 0
                               ? 'bg-[#FF5500]/10 hover:bg-[#FF5500] text-[#FF5500] hover:text-white border border-[#FF5500]/25'
-                              : 'bg-neutral-50 dark:bg-white/5 hover:bg-neutral-200 dark:hover:bg-white/10 text-neutral-700 dark:text-neutral-300'
+                              : 'bg-neutral-100 dark:bg-white/5 hover:bg-neutral-200 dark:hover:bg-white/10 text-neutral-800 dark:text-neutral-200'
                           }`}
                           title={`Ler Capítulo ${chap.number}: ${chap.title || ''}`}
                         >
                           <span className="flex items-center gap-1.5 truncate">
                             <span className="font-bold">Cap. {chap.number}</span>
                             {cIdx === 0 && (
-                              <span className="text-[9px] px-1 py-0.2 bg-[#FF5500] text-white rounded font-bold uppercase">
+                              <span className="text-[10px] px-1.5 py-0.5 bg-[#FF5500] text-white rounded font-bold uppercase">
                                 Novo
                               </span>
                             )}
                           </span>
-                          <span className="text-[10px] opacity-75 font-mono">
+                          <span className="text-xs opacity-80 font-mono font-medium">
                             {formatRelativeTime(chap.published_at || chap.created_at)}
                           </span>
                         </button>
@@ -749,14 +757,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                     {/* Bottom Metadata inside poster */}
                     <div className="absolute bottom-2.5 left-2.5 right-2.5 space-y-1">
-                      <div className="flex items-center justify-between text-[11px] text-white font-medium">
+                      <div className="flex items-center justify-between text-xs text-white font-medium">
                         <span className="flex items-center gap-1 text-amber-400 font-bold">
-                          <Star size={12} fill="currentColor" /> {s.rating_avg.toFixed(1)}
+                          <Star size={13} fill="currentColor" /> {s.rating_avg.toFixed(1)}
                         </span>
-                        <span className="text-[10px] text-neutral-300">{origin.flag} {origin.label}</span>
+                        <span className="text-xs text-neutral-200 font-medium">{origin.flag} {origin.label}</span>
                       </div>
                       {latestChap && (
-                        <p className="text-[10px] font-bold text-[#FF5500] truncate">
+                        <p className="text-xs font-bold text-[#FF5500] truncate">
                           Cap. {latestChap.number} disponível
                         </p>
                       )}
@@ -765,13 +773,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                   {/* Title and stats */}
                   <div>
-                    <h3 className="font-serif text-sm font-bold text-[#0F172A] dark:text-white line-clamp-1 group-hover:text-[#FF5500] transition-colors">
+                    <h3 className="font-serif text-base font-bold text-[#0F172A] dark:text-white line-clamp-1 group-hover:text-[#FF5500] transition-colors">
                       {s.title}
                     </h3>
-                    <p className="font-sans text-xs text-neutral-500 truncate mt-0.5">
+                    <p className="font-sans text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 truncate mt-0.5">
                       {s.author}
                     </p>
-                    <div className="flex items-center justify-between text-[11px] text-neutral-400 mt-1 font-mono">
+                    <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 mt-1.5 font-mono">
                       <span>{s.readers_count.toLocaleString('pt-BR')} leitores</span>
                       <span className="text-[#FF5500] font-semibold group-hover:underline">Ler →</span>
                     </div>
@@ -842,13 +850,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                     {/* Top Badges: Origin and Rating */}
                     <div className="absolute top-2 left-2 right-2 flex items-center justify-between gap-1">
-                      <span className="px-1.5 py-0.5 rounded bg-black/70 backdrop-blur-xs text-[9px] font-bold text-white uppercase flex items-center gap-1">
+                      <span className="px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-xs text-xs font-bold text-white uppercase flex items-center gap-1 shadow-xs">
                         <span>{origin.flag}</span>
                         <span>{origin.label}</span>
                       </span>
 
-                      <span className="px-1.5 py-0.5 rounded bg-black/70 backdrop-blur-xs text-amber-400 text-[10px] font-bold flex items-center gap-0.5">
-                        <Star size={10} fill="currentColor" />
+                      <span className="px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-xs text-amber-400 text-xs font-bold flex items-center gap-0.5 shadow-xs">
+                        <Star size={12} fill="currentColor" />
                         <span>{s.rating_avg.toFixed(1)}</span>
                       </span>
                     </div>
@@ -856,39 +864,39 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     {/* Bottom Chapter Tag on Poster */}
                     <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between">
                       {latestChapter ? (
-                        <span className="px-2 py-0.5 rounded-md bg-[#FF5500] text-white text-[10px] font-bold shadow-xs">
+                        <span className="px-2 py-0.5 rounded-md bg-[#FF5500] text-white text-xs font-bold shadow-xs">
                           Cap. {latestChapter.number}
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded-md bg-white/20 text-white text-[10px] font-medium">
+                        <span className="px-2 py-0.5 rounded-md bg-white/20 text-white text-xs font-medium">
                           Em breve
                         </span>
                       )}
 
-                      <span className="text-[10px] text-neutral-300 font-mono">
+                      <span className="text-xs text-neutral-200 font-mono font-medium">
                         {s.type === 'MANGA' ? 'RTL' : 'Vertical'}
                       </span>
                     </div>
                   </div>
 
                   {/* Body Content below Poster */}
-                  <div className="p-3 flex-1 flex flex-col justify-between space-y-2">
+                  <div className="p-3.5 flex-1 flex flex-col justify-between space-y-2">
                     <div>
                       <h3 
-                        className="font-serif text-sm font-bold text-[#0F172A] dark:text-white line-clamp-1 group-hover:text-[#FF5500] transition-colors"
+                        className="font-serif text-base font-bold text-[#0F172A] dark:text-white line-clamp-1 group-hover:text-[#FF5500] transition-colors"
                         title={s.title}
                       >
                         {s.title}
                       </h3>
 
-                      <p className="text-[11px] text-neutral-500 truncate mt-0.5">
+                      <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 truncate mt-0.5">
                         {s.genres.slice(0, 2).join(' · ')}
                       </p>
                     </div>
 
                     {/* Fast Read Action */}
-                    <div className="pt-2 border-t border-neutral-100 dark:border-white/5 flex items-center justify-between text-[11px]">
-                      <span className="text-neutral-400 font-mono text-[10px]">
+                    <div className="pt-2 border-t border-neutral-100 dark:border-white/5 flex items-center justify-between text-xs">
+                      <span className="text-neutral-500 dark:text-neutral-400 font-mono text-xs">
                         {s.readers_count.toLocaleString('pt-BR')} leitores
                       </span>
 

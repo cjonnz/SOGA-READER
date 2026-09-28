@@ -153,7 +153,7 @@ export const INITIAL_SERIES: Series[] = [
     views_total: 284100,
     chapters_count: 3,
     source_license: 'Licenciamento Oficial D&C Studio (Exclusivo SÖGA Brasil)',
-    admin_notes: 'Destaque semanal na Home. Capítulos liberados toda sexta-feira às 19:00.',
+    editorial_notes: 'Destaque semanal na Home. Capítulos liberados toda sexta-feira às 19:00.',
   },
   {
     id: 'soga-ventos-edo',
@@ -185,7 +185,7 @@ export const INITIAL_SERIES: Series[] = [
     views_total: 168000,
     chapters_count: 2,
     source_license: 'Hakusensha Intl Distribution Rights',
-    admin_notes: 'Formato clássico em páginas duplas recomendado.',
+    editorial_notes: 'Formato clássico em páginas duplas recomendado.',
   },
   {
     id: 'soga-odisseia-cyber',
@@ -217,7 +217,7 @@ export const INITIAL_SERIES: Series[] = [
     views_total: 92000,
     chapters_count: 2,
     source_license: 'Produção Original SÖGA Comics & Graphic Studios',
-    admin_notes: 'Colorização digital completa.',
+    editorial_notes: 'Colorização digital completa.',
   },
   {
     id: 'soga-reino-cinzas',
@@ -249,7 +249,7 @@ export const INITIAL_SERIES: Series[] = [
     views_total: 74000,
     chapters_count: 1,
     source_license: 'Tencent Animation Partnership Rights',
-    admin_notes: 'Capítulo 2 agendado para o próximo mês.',
+    editorial_notes: 'Capítulo 2 agendado para o próximo mês.',
   },
   {
     id: 'soga-eco-estrelas',
@@ -280,7 +280,7 @@ export const INITIAL_SERIES: Series[] = [
     views_total: 340000,
     chapters_count: 1,
     source_license: 'Independent Creator Grant SÖGA',
-    admin_notes: 'Obra concluída e amplamente premiada pela crítica.',
+    editorial_notes: 'Obra concluída e amplamente premiada pela crítica.',
   }
 ];
 
@@ -438,21 +438,21 @@ export const INITIAL_CHAPTERS: Chapter[] = [
 
 export const INITIAL_USERS: UserProfile[] = [
   {
-    id: 'usr-admin-01',
-    name: 'Henrique Prado',
-    username: 'henrique.soga',
-    email: 'jonjoaoneves@gmail.com',
-    avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-    banner_url: 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=1600&q=80',
+    id: 'usr-reader-01',
+    name: 'Lucas Ferreira',
+    username: 'lucas.leitor',
+    email: 'lucas.f@gmail.com',
+    avatar_url: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=300&q=80',
+    banner_url: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1600&q=80',
     banner_type: 'CUSTOM',
-    bio: 'Curador editorial e leitor apaixonado por narrativas densas, dark fantasy e épicos orientais. No SÖGA desde o primeiro dia.',
-    role: 'SUPER_ADMIN',
+    bio: 'Maratonista noturno de Shonen e Sci-Fi. Leitor fiel no aplicativo SÖGA.',
+    role: 'READER',
     status: 'ACTIVE',
     platform: 'Web Desktop',
     app_version: 'v2.4.1 (Build 118)',
-    created_at: '2023-01-10T10:00:00Z',
-    joined_at: '2023-01-10T10:00:00Z',
-    last_active_at: 'Agora mesmo',
+    created_at: '2024-01-15T11:20:00Z',
+    joined_at: '2024-01-15T11:20:00Z',
+    last_active_at: 'Há 5 minutos',
     is_private: false,
     visibility_settings: {
       activity: 'PUBLIC',
@@ -462,23 +462,23 @@ export const INITIAL_USERS: UserProfile[] = [
       reviews: 'PUBLIC',
       followers: 'PUBLIC',
     },
-    series_started_count: 48,
-    series_completed_count: 32,
-    chapters_read_count: 1420,
-    comments_count: 88,
+    series_started_count: 35,
+    series_completed_count: 20,
+    chapters_read_count: 980,
+    comments_count: 42,
     reports_received_count: 0,
     is_verified: true,
   },
   {
-    id: 'usr-editor-01',
+    id: 'usr-reader-02',
     name: 'Mariana Duarte',
     username: 'mariana.arte',
-    email: 'mariana.editora@soga.app',
+    email: 'mariana.leitora@soga.app',
     avatar_url: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=300&q=80',
     banner_url: 'https://images.unsplash.com/photo-1542051841857-5f90071e7989?auto=format&fit=crop&w=1600&q=80',
     banner_type: 'CUSTOM',
-    bio: 'Editora de arte e diagramação no SÖGA. Foco em Webtoons coreanos com layouts dinâmicos e quadrinhos autorais.',
-    role: 'EDITOR',
+    bio: 'Leitora de Webtoons e quadrinhos autorais no SÖGA.',
+    role: 'READER',
     status: 'ACTIVE',
     platform: 'Web Desktop',
     app_version: 'v2.4.1 (Build 118)',
@@ -494,10 +494,10 @@ export const INITIAL_USERS: UserProfile[] = [
       reviews: 'PUBLIC',
       followers: 'PUBLIC',
     },
-    series_started_count: 35,
-    series_completed_count: 20,
-    chapters_read_count: 980,
-    comments_count: 42,
+    series_started_count: 48,
+    series_completed_count: 32,
+    chapters_read_count: 1420,
+    comments_count: 88,
     reports_received_count: 0,
     is_verified: true,
   },
@@ -592,7 +592,7 @@ export const INITIAL_USERS: UserProfile[] = [
 export const INITIAL_PROGRESS: ReadingProgress[] = [
   {
     id: 'prog-01',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     series_id: 'soga-sombra-solar',
     chapter_id: 'chap-ss-003',
     page: 6,
@@ -605,7 +605,7 @@ export const INITIAL_PROGRESS: ReadingProgress[] = [
   },
   {
     id: 'prog-02',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     series_id: 'soga-ventos-edo',
     chapter_id: 'chap-ve-001',
     page: 6,
@@ -622,7 +622,7 @@ export const INITIAL_PROGRESS: ReadingProgress[] = [
 export const INITIAL_LIBRARY: LibraryItem[] = [
   {
     id: 'lib-01',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     series_id: 'soga-sombra-solar',
     status: 'READING',
     is_favorite: true,
@@ -631,7 +631,7 @@ export const INITIAL_LIBRARY: LibraryItem[] = [
   },
   {
     id: 'lib-02',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     series_id: 'soga-ventos-edo',
     status: 'COMPLETED',
     is_favorite: true,
@@ -640,7 +640,7 @@ export const INITIAL_LIBRARY: LibraryItem[] = [
   },
   {
     id: 'lib-03',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     series_id: 'soga-odisseia-cyber',
     status: 'WANT_TO_READ',
     is_favorite: false,
@@ -655,12 +655,12 @@ export const INITIAL_COMMENTS: Comment[] = [
     user_id: 'usr-editor-01',
     user_name: 'Mariana Duarte',
     user_avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=200&q=80',
-    user_role: 'EDITOR',
+    user_role: 'READER',
     series_id: 'soga-sombra-solar',
     chapter_id: 'chap-ss-003',
-    text: 'Atenção leitores: as ilustrações do capítulo 3 foram remasterizadas em resolução nativa pelo Studio Monochrome!',
+    text: 'As ilustrações do capítulo 3 estão espetaculares nesta edição!',
     is_spoiler: false,
-    is_official: true,
+    is_official: false,
     likes_count: 84,
     moderation_status: 'APPROVED',
     created_at: '2026-09-15T19:30:00Z',
@@ -708,7 +708,7 @@ export const INITIAL_SUGGESTIONS: Suggestion[] = [
     status: 'IN_DEVELOPMENT',
     votes_count: 342,
     user_has_voted: true,
-    admin_response: 'Funcionalidade em desenvolvimento na versão v2.5 com cache protegido e verificação de licença.',
+    official_response: 'Funcionalidade em desenvolvimento na versão v2.5 com cache protegido e verificação de licença.',
     is_pinned: true,
     created_at: '2026-08-14T11:00:00Z',
     updated_at: '2026-09-10T16:00:00Z',
@@ -724,15 +724,15 @@ export const INITIAL_SUGGESTIONS: Suggestion[] = [
     status: 'IMPLEMENTED',
     votes_count: 189,
     user_has_voted: false,
-    admin_response: 'Implementado com sucesso! Utilize setas para virar páginas e tecla F para modo imersivo.',
+    official_response: 'Implementado com sucesso! Utilize setas para virar páginas e tecla F para modo imersivo.',
     created_at: '2026-07-20T15:30:00Z',
     updated_at: '2026-09-02T10:00:00Z',
   },
   {
     id: 'sug-03',
-    user_id: 'usr-admin-01',
-    user_name: 'Henrique Prado',
-    user_avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+    user_id: 'usr-reader-01',
+    user_name: 'Lucas Ferreira',
+    user_avatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=200&q=80',
     type: 'APP_IMPROVEMENT',
     title: 'Exportação de estatísticas de leitura em formato editorial',
     description: 'Permitir que o leitor veja um resumo anual das suas leituras com gráfico suave de gêneros favoritos e minutos lidos.',
@@ -769,47 +769,7 @@ export const INITIAL_REPORTS: ModerationReport[] = [
   }
 ];
 
-export const INITIAL_AUDIT_LOGS: AuditLog[] = [
-  {
-    id: 'aud-01',
-    admin_user_id: 'usr-admin-01',
-    admin_name: 'Henrique Prado (Super Admin)',
-    action: 'PUBLISHED_CHAPTER',
-    entity_type: 'CHAPTER',
-    entity_id: 'chap-ss-003',
-    entity_name: 'Sombra Solar — Cap. 3',
-    before_data: { status: 'SCHEDULED', published_at: '2026-09-15T19:00:00Z' },
-    after_data: { status: 'PUBLISHED', published_at: '2026-09-15T19:00:00Z' },
-    created_at: '2026-09-15T19:00:01Z',
-    ip_hash: '200.189.xx.xx [São Paulo/BR]',
-  },
-  {
-    id: 'aud-02',
-    admin_user_id: 'usr-editor-01',
-    admin_name: 'Mariana Duarte (Editor)',
-    action: 'CREATED_SERIES',
-    entity_type: 'SERIES',
-    entity_id: 'soga-odisseia-cyber',
-    entity_name: 'Odisseia Cyber 2099',
-    before_data: null,
-    after_data: { title: 'Odisseia Cyber 2099', type: 'GRAPHIC_NOVEL', status: 'ONGOING' },
-    created_at: '2024-01-20T08:00:00Z',
-    ip_hash: '187.65.xx.xx [Rio de Janeiro/BR]',
-  },
-  {
-    id: 'aud-03',
-    admin_user_id: 'usr-admin-01',
-    admin_name: 'Henrique Prado (Super Admin)',
-    action: 'BLOCKED_USER',
-    entity_type: 'USER',
-    entity_id: 'usr-reader-spam',
-    entity_name: 'SpamBot_99',
-    before_data: { status: 'ACTIVE' },
-    after_data: { status: 'BLOCKED', reason: 'Disseminação massiva de spam em capítulos novos' },
-    created_at: '2024-08-01T03:05:00Z',
-    ip_hash: '200.189.xx.xx [São Paulo/BR]',
-  }
-];
+export const INITIAL_AUDIT_LOGS: AuditLog[] = [];
 
 export const INITIAL_PROCESSING_JOBS: ProcessingJob[] = [
   {
@@ -826,7 +786,7 @@ export const INITIAL_PROCESSING_JOBS: ProcessingJob[] = [
     stage_message: 'Extração concluída. 14 páginas normalizadas em WebP e miniaturas prontas para publicação.',
     processing_started_at: '2026-09-18T10:00:00Z',
     processing_finished_at: '2026-09-18T10:01:24Z',
-    created_by: 'Mariana Duarte',
+    created_by: 'Curadoria SÖGA',
     extracted_pages: createPages('Sombra Solar', 'chap-ss-004-temp', 14, 'manhwa'),
   },
   {
@@ -842,7 +802,7 @@ export const INITIAL_PROCESSING_JOBS: ProcessingJob[] = [
     progress_pct: 72,
     stage_message: 'Normalização de paleta e compressão de páginas 13/18...',
     processing_started_at: '2026-09-18T11:45:00Z',
-    created_by: 'Henrique Prado',
+    created_by: 'Curadoria SÖGA',
   }
 ];
 
@@ -891,7 +851,7 @@ export const INITIAL_OFFLINE_CHAPTERS: OfflineChapter[] = [
 export const INITIAL_NOTIFICATIONS: AppNotification[] = [
   {
     id: 'notif-1',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     type: 'NEW_CHAPTER',
     title: 'Novo Capítulo Disponível!',
     body: 'O Capítulo 3 de "SÖGA: A Sombra Solar" acabou de ser publicado no catálogo.',
@@ -903,7 +863,7 @@ export const INITIAL_NOTIFICATIONS: AppNotification[] = [
   },
   {
     id: 'notif-2',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     type: 'COMMENT_REPLY',
     title: 'Lucas Silva respondeu seu comentário',
     body: '"Concordo plenamente! A arte do painel final no Capítulo 1 superou qualquer expectativa."',
@@ -915,7 +875,7 @@ export const INITIAL_NOTIFICATIONS: AppNotification[] = [
   },
   {
     id: 'notif-3',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     type: 'SUGGESTION_UPDATE',
     title: 'Atualização no Roadmap Comunitário',
     body: 'Sua sugestão "Modo de Leitura Offline com Gerenciador de Espaço" avançou para [IMPLEMENTADA]!',
@@ -925,7 +885,7 @@ export const INITIAL_NOTIFICATIONS: AppNotification[] = [
   },
   {
     id: 'notif-4',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     type: 'SYSTEM_ANNOUNCEMENT',
     title: 'SÖGA Engine v2.4 Atualizado',
     body: 'Agora com leitor com pipeline de validação antecipada e recomendações inteligentes!',
@@ -1316,26 +1276,26 @@ export const INITIAL_BADGES: Badge[] = [
 ];
 
 export const INITIAL_USER_BADGES: UserBadge[] = [
-  { id: 'ub-1', user_id: 'usr-admin-01', badge_id: 'badge-first-page', earned_at: '2023-01-10T11:00:00Z' },
-  { id: 'ub-2', user_id: 'usr-admin-01', badge_id: 'badge-first-fav', earned_at: '2023-01-10T11:30:00Z' },
-  { id: 'ub-3', user_id: 'usr-admin-01', badge_id: 'badge-first-comment', earned_at: '2023-01-12T15:20:00Z' },
-  { id: 'ub-4', user_id: 'usr-admin-01', badge_id: 'badge-first-rating', earned_at: '2023-01-15T19:00:00Z' },
-  { id: 'ub-5', user_id: 'usr-admin-01', badge_id: 'badge-first-story', earned_at: '2023-02-01T20:30:00Z' },
-  { id: 'ub-6', user_id: 'usr-admin-01', badge_id: 'badge-reading-100', earned_at: '2023-03-10T18:00:00Z' },
-  { id: 'ub-7', user_id: 'usr-admin-01', badge_id: 'badge-reading-500', earned_at: '2023-11-20T22:45:00Z' },
-  { id: 'ub-8', user_id: 'usr-admin-01', badge_id: 'badge-reading-1000', earned_at: '2024-06-15T21:10:00Z' },
-  { id: 'ub-9', user_id: 'usr-admin-01', badge_id: 'badge-biblio', earned_at: '2023-05-18T14:15:00Z' },
-  { id: 'ub-10', user_id: 'usr-admin-01', badge_id: 'badge-critico', earned_at: '2023-08-22T16:00:00Z' },
-  { id: 'ub-11', user_id: 'usr-admin-01', badge_id: 'badge-voz-comunidade', earned_at: '2023-09-05T19:20:00Z' },
-  { id: 'ub-12', user_id: 'usr-admin-01', badge_id: 'badge-explorador', earned_at: '2023-04-02T10:00:00Z' },
-  { id: 'ub-13', user_id: 'usr-admin-01', badge_id: 'badge-multiverso', earned_at: '2023-04-20T17:30:00Z' },
-  { id: 'ub-14', user_id: 'usr-admin-01', badge_id: 'badge-completista', earned_at: '2023-07-14T23:15:00Z' },
-  { id: 'ub-15', user_id: 'usr-admin-01', badge_id: 'badge-madrugada', earned_at: '2023-02-14T02:30:00Z' },
-  { id: 'ub-16', user_id: 'usr-admin-01', badge_id: 'badge-sete-dias', earned_at: '2023-01-17T20:00:00Z' },
-  { id: 'ub-17', user_id: 'usr-admin-01', badge_id: 'badge-trinta-dias', earned_at: '2023-02-10T21:00:00Z' },
-  { id: 'ub-18', user_id: 'usr-admin-01', badge_id: 'badge-leitor-antigo', earned_at: '2024-01-10T10:00:00Z' },
-  { id: 'ub-19', user_id: 'usr-admin-01', badge_id: 'badge-leitor-veterano', earned_at: '2026-01-10T10:00:00Z' },
-  { id: 'ub-20', user_id: 'usr-admin-01', badge_id: 'badge-desde-comeco', earned_at: '2023-01-10T10:00:00Z' },
+  { id: 'ub-1', user_id: 'usr-reader-01', badge_id: 'badge-first-page', earned_at: '2023-01-10T11:00:00Z' },
+  { id: 'ub-2', user_id: 'usr-reader-01', badge_id: 'badge-first-fav', earned_at: '2023-01-10T11:30:00Z' },
+  { id: 'ub-3', user_id: 'usr-reader-01', badge_id: 'badge-first-comment', earned_at: '2023-01-12T15:20:00Z' },
+  { id: 'ub-4', user_id: 'usr-reader-01', badge_id: 'badge-first-rating', earned_at: '2023-01-15T19:00:00Z' },
+  { id: 'ub-5', user_id: 'usr-reader-01', badge_id: 'badge-first-story', earned_at: '2023-02-01T20:30:00Z' },
+  { id: 'ub-6', user_id: 'usr-reader-01', badge_id: 'badge-reading-100', earned_at: '2023-03-10T18:00:00Z' },
+  { id: 'ub-7', user_id: 'usr-reader-01', badge_id: 'badge-reading-500', earned_at: '2023-11-20T22:45:00Z' },
+  { id: 'ub-8', user_id: 'usr-reader-01', badge_id: 'badge-reading-1000', earned_at: '2024-06-15T21:10:00Z' },
+  { id: 'ub-9', user_id: 'usr-reader-01', badge_id: 'badge-biblio', earned_at: '2023-05-18T14:15:00Z' },
+  { id: 'ub-10', user_id: 'usr-reader-01', badge_id: 'badge-critico', earned_at: '2023-08-22T16:00:00Z' },
+  { id: 'ub-11', user_id: 'usr-reader-01', badge_id: 'badge-voz-comunidade', earned_at: '2023-09-05T19:20:00Z' },
+  { id: 'ub-12', user_id: 'usr-reader-01', badge_id: 'badge-explorador', earned_at: '2023-04-02T10:00:00Z' },
+  { id: 'ub-13', user_id: 'usr-reader-01', badge_id: 'badge-multiverso', earned_at: '2023-04-20T17:30:00Z' },
+  { id: 'ub-14', user_id: 'usr-reader-01', badge_id: 'badge-completista', earned_at: '2023-07-14T23:15:00Z' },
+  { id: 'ub-15', user_id: 'usr-reader-01', badge_id: 'badge-madrugada', earned_at: '2023-02-14T02:30:00Z' },
+  { id: 'ub-16', user_id: 'usr-reader-01', badge_id: 'badge-sete-dias', earned_at: '2023-01-17T20:00:00Z' },
+  { id: 'ub-17', user_id: 'usr-reader-01', badge_id: 'badge-trinta-dias', earned_at: '2023-02-10T21:00:00Z' },
+  { id: 'ub-18', user_id: 'usr-reader-01', badge_id: 'badge-leitor-antigo', earned_at: '2024-01-10T10:00:00Z' },
+  { id: 'ub-19', user_id: 'usr-reader-01', badge_id: 'badge-leitor-veterano', earned_at: '2026-01-10T10:00:00Z' },
+  { id: 'ub-20', user_id: 'usr-reader-01', badge_id: 'badge-desde-comeco', earned_at: '2023-01-10T10:00:00Z' },
 
   // Lucas Ferreira
   { id: 'ub-21', user_id: 'usr-reader-01', badge_id: 'badge-first-page', earned_at: '2024-01-15T12:00:00Z' },
@@ -1352,7 +1312,7 @@ export const INITIAL_USER_BADGES: UserBadge[] = [
 export const INITIAL_COLLECTIONS: Collection[] = [
   {
     id: 'col-01',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     name: 'Favoritos Absolutos de Dark Fantasy',
     description: 'As obras que redefiniram o gênero com narrativa madura, suspense e arte arrebatadora.',
     cover_type: 'SERIES',
@@ -1369,7 +1329,7 @@ export const INITIAL_COLLECTIONS: Collection[] = [
   },
   {
     id: 'col-02',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     name: 'Maratona de Fim de Semana',
     description: 'Quadrinhos com ritmo acelerado e viradas de página viciantes para consumir de uma vez.',
     cover_type: 'SERIES',
@@ -1385,7 +1345,7 @@ export const INITIAL_COLLECTIONS: Collection[] = [
   },
   {
     id: 'col-03',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     name: 'Releituras Futuras',
     description: 'Minha seleção pessoal de obras que pretendo revisitar no próximo inverno.',
     cover_type: 'SERIES',
@@ -1416,14 +1376,8 @@ export const INITIAL_COLLECTIONS: Collection[] = [
 ];
 
 export const INITIAL_FOLLOWERS: FollowRelationship[] = [
-  // Lucas Ferreira follows Henrique Prado
-  { id: 'fol-1', follower_id: 'usr-reader-01', target_user_id: 'usr-admin-01', created_at: '2024-02-01T10:00:00Z' },
-  // Mariana Duarte follows Henrique Prado
-  { id: 'fol-2', follower_id: 'usr-editor-01', target_user_id: 'usr-admin-01', created_at: '2023-04-15T11:00:00Z' },
-  // Henrique Prado follows Mariana Duarte
-  { id: 'fol-3', follower_id: 'usr-admin-01', target_user_id: 'usr-editor-01', created_at: '2023-04-16T12:00:00Z' },
-  // Henrique Prado follows Lucas Ferreira (so Lucas has "Segue você" when Henrique views him!)
-  { id: 'fol-4', follower_id: 'usr-admin-01', target_user_id: 'usr-reader-01', created_at: '2024-03-01T15:00:00Z' },
+  { id: 'fol-1', follower_id: 'usr-reader-01', target_user_id: 'usr-reader-02', created_at: '2024-02-01T10:00:00Z' },
+  { id: 'fol-2', follower_id: 'usr-reader-02', target_user_id: 'usr-reader-01', created_at: '2024-03-01T15:00:00Z' },
 ];
 
 export const INITIAL_FOLLOW_REQUESTS: FollowRequest[] = [
@@ -1440,7 +1394,7 @@ export const INITIAL_FOLLOW_REQUESTS: FollowRequest[] = [
 export const INITIAL_PROFILE_ACTIVITIES: ProfileActivity[] = [
   {
     id: 'act-1',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     event_type: 'CHAPTER_COMPLETED',
     entity_type: 'chapter',
     entity_id: 'chap-ss-003',
@@ -1455,7 +1409,7 @@ export const INITIAL_PROFILE_ACTIVITIES: ProfileActivity[] = [
   },
   {
     id: 'act-2',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     event_type: 'RATING_CREATED',
     entity_type: 'series',
     entity_id: 'soga-ventos-edo',
@@ -1469,7 +1423,7 @@ export const INITIAL_PROFILE_ACTIVITIES: ProfileActivity[] = [
   },
   {
     id: 'act-3',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     event_type: 'SERIES_FAVORITED',
     entity_type: 'series',
     entity_id: 'soga-cronicas-abismo',
@@ -1482,7 +1436,7 @@ export const INITIAL_PROFILE_ACTIVITIES: ProfileActivity[] = [
   },
   {
     id: 'act-4',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     event_type: 'BADGE_EARNED',
     entity_type: 'badge',
     entity_id: 'badge-leitor-veterano',
@@ -1496,7 +1450,7 @@ export const INITIAL_PROFILE_ACTIVITIES: ProfileActivity[] = [
   },
   {
     id: 'act-5',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     event_type: 'LIST_CREATED',
     entity_type: 'collection',
     entity_id: 'col-01',
@@ -1509,10 +1463,10 @@ export const INITIAL_PROFILE_ACTIVITIES: ProfileActivity[] = [
   },
   {
     id: 'act-6',
-    user_id: 'usr-admin-01',
+    user_id: 'usr-reader-01',
     event_type: 'JOINED_SOGA',
     entity_type: 'user',
-    entity_id: 'usr-admin-01',
+    entity_id: 'usr-reader-01',
     metadata: {
       title: 'Ingressou na comunidade SÖGA',
     },

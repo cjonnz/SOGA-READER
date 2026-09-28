@@ -245,13 +245,13 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ onSelectSeries }) => {
       </div>
 
       {/* Categorias e Gêneros Selector */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 font-sans">
-          <div className="flex items-center gap-1.5">
-            <Filter size={13} className="text-[#FF5500]" />
-            <span className="font-semibold uppercase tracking-wider text-[11px]">Filtrar por Gênero:</span>
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 font-sans">
+          <div className="flex items-center gap-2">
+            <Filter size={15} className="text-[#FF5500]" />
+            <span className="font-semibold uppercase tracking-wider text-xs">Filtrar por Gênero:</span>
             {selectedGenre !== 'ALL' && (
-              <span className="px-2 py-0.5 rounded-full bg-[#FFF0EB] dark:bg-[#3D1400]/60 text-[#FF5500] font-bold text-[10px]">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#FFF0EB] dark:bg-[#3D1400]/60 text-[#FF5500] font-bold text-xs">
                 {selectedGenre}
               </span>
             )}
@@ -259,15 +259,15 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ onSelectSeries }) => {
           {selectedGenre !== 'ALL' && (
             <button
               onClick={() => setSelectedGenre('ALL')}
-              className="text-[11px] text-neutral-400 hover:text-[#FF5500] transition-colors flex items-center gap-0.5 cursor-pointer"
+              className="text-xs text-neutral-600 dark:text-neutral-400 hover:text-[#FF5500] transition-colors flex items-center gap-1 cursor-pointer font-medium"
             >
               <span>Ver todos os gêneros</span>
-              <X size={12} />
+              <X size={14} />
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 text-[11px] font-sans no-scrollbar">
+        <div className="flex items-center gap-2 overflow-x-auto pb-2 text-xs font-sans no-scrollbar">
           {availableGenres.map((g) => {
             const isSelected = selectedGenre === g.name;
             const label = g.name === 'ALL' ? 'Todos os Gêneros' : g.name;
@@ -276,17 +276,17 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ onSelectSeries }) => {
               <button
                 key={g.name}
                 onClick={() => setSelectedGenre(g.name)}
-                className={`px-2.5 py-1 rounded-lg border transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl border transition-all whitespace-nowrap flex items-center gap-2 cursor-pointer font-medium ${
                   isSelected
-                    ? 'border-[#FF5500] bg-[#FF5500] text-white font-semibold shadow-2xs'
+                    ? 'border-[#FF5500] bg-[#FF5500] text-white font-bold shadow-xs'
                     : 'border-[#E4E4E7] dark:border-neutral-800 bg-white dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:border-neutral-400 dark:hover:border-neutral-600'
                 }`}
               >
                 <span>{label}</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                <span className={`text-xs px-2 py-0.5 rounded-full font-mono font-semibold ${
                   isSelected 
                     ? 'bg-white/20 text-white' 
-                    : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400'
+                    : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400'
                 }`}>
                   {g.count}
                 </span>
@@ -327,24 +327,24 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ onSelectSeries }) => {
             >
               <SogaCover src={s.cover_url} alt={s.title} badge={s.type} />
               <div>
-                <div className="flex items-center justify-between text-[11px] text-neutral-400 font-sans mb-0.5">
-                  <span className="font-medium text-neutral-600 dark:text-neutral-400">{s.genres[0]}</span>
+                <div className="flex items-center justify-between text-xs text-neutral-600 dark:text-neutral-400 font-sans mb-1">
+                  <span className="font-semibold text-neutral-700 dark:text-neutral-300">{s.genres[0]}</span>
                   <span>{s.year}</span>
                 </div>
-                <h3 className="font-serif text-sm font-semibold text-neutral-900 dark:text-neutral-100 line-clamp-1 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
+                <h3 className="font-serif text-base font-bold text-neutral-900 dark:text-neutral-100 line-clamp-1 group-hover:text-[#FF5500] transition-colors">
                   {s.title}
                 </h3>
-                <p className="font-sans text-xs text-neutral-500 truncate">
+                <p className="font-sans text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 truncate mt-0.5">
                   {s.author}
                 </p>
-                <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 mt-1 font-sans pt-1 border-t border-neutral-100 dark:border-neutral-800/80">
+                <div className="flex items-center justify-between text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 mt-1.5 font-sans pt-1.5 border-t border-neutral-200 dark:border-neutral-800">
                   <span className="font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1">
                     ★ {s.rating_avg.toFixed(1)}
                     {s.rating_count ? (
-                      <span className="text-[10px] font-normal text-neutral-400">({s.rating_count})</span>
+                      <span className="text-xs font-normal text-neutral-500 dark:text-neutral-400">({s.rating_count})</span>
                     ) : null}
                   </span>
-                  <span>{s.chapters_count} cap.</span>
+                  <span className="font-medium">{s.chapters_count} cap.</span>
                 </div>
               </div>
             </div>

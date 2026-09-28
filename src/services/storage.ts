@@ -121,26 +121,6 @@ class SogaStorageService {
     }
     if (!localStorage.getItem(STORAGE_KEYS.USERS)) {
       localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(INITIAL_USERS));
-    } else {
-      // Sync admin email to jonjoaoneves@gmail.com if not present
-      try {
-        const rawUsers = localStorage.getItem(STORAGE_KEYS.USERS);
-        if (rawUsers) {
-          const users: UserProfile[] = JSON.parse(rawUsers);
-          let modified = false;
-          users.forEach(u => {
-            if (u.id === 'usr-admin-01' && u.email !== 'jonjoaoneves@gmail.com') {
-              u.email = 'jonjoaoneves@gmail.com';
-              modified = true;
-            }
-          });
-          if (modified) {
-            localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
-          }
-        }
-      } catch (e) {
-        // ignore
-      }
     }
     if (!localStorage.getItem(STORAGE_KEYS.PROGRESS)) {
       localStorage.setItem(STORAGE_KEYS.PROGRESS, JSON.stringify(INITIAL_PROGRESS));
@@ -170,7 +150,7 @@ class SogaStorageService {
       localStorage.setItem(STORAGE_KEYS.BOOKMARKS, JSON.stringify([]));
     }
     if (!localStorage.getItem(STORAGE_KEYS.CURRENT_USER_ID)) {
-      localStorage.setItem(STORAGE_KEYS.CURRENT_USER_ID, 'usr-admin-01');
+      localStorage.setItem(STORAGE_KEYS.CURRENT_USER_ID, 'usr-reader-01');
     }
     if (!localStorage.getItem(STORAGE_KEYS.OFFLINE_CHAPTERS)) {
       localStorage.setItem(STORAGE_KEYS.OFFLINE_CHAPTERS, JSON.stringify(INITIAL_OFFLINE_CHAPTERS));
@@ -259,7 +239,7 @@ class SogaStorageService {
   // --- CURRENT USER ---
   public getCurrentUser(): UserProfile {
     try {
-      const id = localStorage.getItem(STORAGE_KEYS.CURRENT_USER_ID) || 'usr-admin-01';
+      const id = localStorage.getItem(STORAGE_KEYS.CURRENT_USER_ID) || 'usr-reader-01';
       const users = this.getUsers();
       return users.find((u) => u.id === id) || users[0] || INITIAL_USERS[0];
     } catch {
@@ -1022,7 +1002,7 @@ class SogaStorageService {
       chapter_id: params.chapter_id,
       text: params.text,
       is_spoiler: params.is_spoiler,
-      is_official: user.role === 'SUPER_ADMIN' || user.role === 'EDITOR',
+      is_official: false,
       likes_count: 0,
       moderation_status: 'APPROVED',
       created_at: new Date().toISOString(),
@@ -1124,19 +1104,10 @@ class SogaStorageService {
     if (!sug) return;
     const oldStatus = sug.status;
     if (status !== undefined) sug.status = status;
-    if (response !== undefined) sug.admin_response = response;
+    if (response !== undefined) sug.official_response = response;
     if (isPinned !== undefined) sug.is_pinned = isPinned;
     sug.updated_at = new Date().toISOString();
     localStorage.setItem(STORAGE_KEYS.SUGGESTIONS, JSON.stringify(all));
-
-    this.logAudit({
-      action: status ? `SUGGESTION_${status}` : 'SUGGESTION_UPDATED',
-      entity_type: 'SUGGESTION',
-      entity_id: id,
-      entity_name: sug.title,
-      before_data: { status: oldStatus },
-      after_data: { status: sug.status, admin_response: response, is_pinned: sug.is_pinned },
-    });
 
     this.notify();
   }
@@ -1154,16 +1125,6 @@ class SogaStorageService {
     rep.status = action;
     rep.resolution_notes = notes;
     localStorage.setItem(STORAGE_KEYS.REPORTS, JSON.stringify(reports));
-
-    this.logAudit({
-      action: `REPORT_${action}`,
-      entity_type: 'COMMENT',
-      entity_id: rep.target_id,
-      entity_name: `Denúncia #${rep.id}`,
-      before_data: { status: 'PENDING' },
-      after_data: { status: action, notes },
-    });
-
     this.notify();
   }
 
@@ -1173,13 +1134,13 @@ class SogaStorageService {
     return raw ? JSON.parse(raw) : [];
   }
 
-  public logAudit(entry: Omit<AuditLog, 'id' | 'created_at' | 'admin_user_id' | 'admin_name' | 'ip_hash'>) {
+  public logAudit(entry: Omit<AuditLog, 'id' | 'created_at' | 'user_id' | 'user_name' | 'ip_hash'>) {
     const user = this.getCurrentUser();
     const all = this.getAuditLogs();
     const newLog: AuditLog = {
       id: `aud-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      admin_user_id: user.id,
-      admin_name: `${user.name} (${user.role})`,
+      user_id: user.id,
+      user_name: user.name,
       created_at: new Date().toISOString(),
       ip_hash: '200.189.xx.xx [SSL/TLS]',
       ...entry,

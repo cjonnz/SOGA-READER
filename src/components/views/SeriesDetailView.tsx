@@ -578,10 +578,10 @@ export const SeriesDetailView: React.FC<SeriesDetailViewProps> = ({
                   Obra adaptada para leitura em modo {series.reader_mode} com orientação {series.reading_direction}.
                 </p>
               </div>
-              {series.admin_notes && (
+              {series.editorial_notes && (
                 <div>
-                  <span className="text-neutral-400 block text-[11px]">Nota Editorial:</span>
-                  <p className="italic text-neutral-600 dark:text-neutral-400">{series.admin_notes}</p>
+                  <span className="text-neutral-400 block text-xs">Nota Editorial:</span>
+                  <p className="italic text-neutral-600 dark:text-neutral-400">{series.editorial_notes}</p>
                 </div>
               )}
             </div>
