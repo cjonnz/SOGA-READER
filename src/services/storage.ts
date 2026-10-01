@@ -63,6 +63,7 @@ import {
   INITIAL_PROFILE_ACTIVITIES,
   createPages
 } from './mockData';
+import { OfflineStorageService } from './offlineStorage';
 
 const STORAGE_KEYS = {
   SERIES: 'soga_db_series',
@@ -97,6 +98,7 @@ class SogaStorageService {
   constructor() {
     this.initDefaults();
     this.syncWithSupabase();
+    OfflineStorageService.init().then(() => this.notify()).catch(() => {});
   }
 
   private initDefaults() {
@@ -212,7 +214,7 @@ class SogaStorageService {
     };
   }
 
-  private notify() {
+  public notify() {
     this.listeners.forEach((fn) => fn());
   }
 
@@ -1177,11 +1179,17 @@ class SogaStorageService {
   // --- OFFLINE READING & STORAGE MANAGER ---
   // ==========================================
   public getOfflineChapters(): OfflineChapter[] {
+    const fromIDB = OfflineStorageService.getAllSync();
+    if (fromIDB && fromIDB.length > 0) {
+      return fromIDB;
+    }
     const raw = localStorage.getItem(STORAGE_KEYS.OFFLINE_CHAPTERS);
     return raw ? JSON.parse(raw) : [];
   }
 
   public getOfflineChapterById(chapterId: string): OfflineChapter | undefined {
+    const fromIDB = OfflineStorageService.getChapterSync(chapterId);
+    if (fromIDB) return fromIDB;
     return this.getOfflineChapters().find((c) => c.id === chapterId);
   }
 
@@ -1269,15 +1277,28 @@ class SogaStorageService {
       formatted_size: `${(approxSize / (1024 * 1024)).toFixed(1)} MB`,
     };
 
+    // 1. Salva a versão integral no IndexedDB (páginas e dados pesados)
+    await OfflineStorageService.saveChapter(offlineItem);
+
+    // 2. Salva resumo leve no localStorage (sem payload pesado de páginas para evitar limite de 5MB)
+    const summaryItem: OfflineChapter = {
+      ...offlineItem,
+      pages: [],
+    };
     const all = this.getOfflineChapters();
     const idx = all.findIndex((c) => c.id === chapterId);
     if (idx >= 0) {
-      all[idx] = offlineItem;
+      all[idx] = summaryItem;
     } else {
-      all.unshift(offlineItem);
+      all.unshift(summaryItem);
     }
 
-    localStorage.setItem(STORAGE_KEYS.OFFLINE_CHAPTERS, JSON.stringify(all));
+    try {
+      localStorage.setItem(STORAGE_KEYS.OFFLINE_CHAPTERS, JSON.stringify(all));
+    } catch {
+      // Se falhar o localStorage, o IndexedDB já garantiu a integridade
+    }
+
     this.notify();
     return offlineItem;
   }
@@ -1296,41 +1317,35 @@ class SogaStorageService {
   }
 
   public deleteDownloadedChapter(chapterId: string) {
+    OfflineStorageService.deleteChapter(chapterId).catch(() => {});
     const all = this.getOfflineChapters();
     const filtered = all.filter((c) => c.id !== chapterId);
-    localStorage.setItem(STORAGE_KEYS.OFFLINE_CHAPTERS, JSON.stringify(filtered));
+    try {
+      localStorage.setItem(STORAGE_KEYS.OFFLINE_CHAPTERS, JSON.stringify(filtered));
+    } catch {}
     this.notify();
   }
 
   public deleteDownloadedSeries(seriesId: string) {
+    OfflineStorageService.deleteSeries(seriesId).catch(() => {});
     const all = this.getOfflineChapters();
     const filtered = all.filter((c) => c.series_id !== seriesId);
-    localStorage.setItem(STORAGE_KEYS.OFFLINE_CHAPTERS, JSON.stringify(filtered));
+    try {
+      localStorage.setItem(STORAGE_KEYS.OFFLINE_CHAPTERS, JSON.stringify(filtered));
+    } catch {}
     this.notify();
   }
 
   public clearAllOfflineStorage() {
+    OfflineStorageService.clearAll().catch(() => {});
     localStorage.setItem(STORAGE_KEYS.OFFLINE_CHAPTERS, JSON.stringify([]));
     this.notify();
   }
 
   public getOfflineStorageStats(): OfflineStorageStats {
-    const chapters = this.getOfflineChapters();
-    const usedBytes = chapters.reduce((acc, c) => acc + (c.size_in_bytes || 0), 0);
-    const quotaBytes = 2048 * 1024 * 1024; // 2.0 GB alocados para o PWA/APK SÖGA
-    const percentage = Math.min(100, Math.round((usedBytes / quotaBytes) * 1000) / 10);
-    const seriesSet = new Set(chapters.map((c) => c.series_id));
-    const formattedUsed = `${(usedBytes / (1024 * 1024)).toFixed(1)} MB`;
-
+    const stats = OfflineStorageService.getStats();
     return {
-      usedBytes,
-      quotaBytes,
-      percentage,
-      formattedUsed,
-      usedFormatted: formattedUsed,
-      formattedQuota: '2.0 GB',
-      totalChapters: chapters.length,
-      totalSeries: seriesSet.size,
+      ...stats,
       isSimulatedOffline: this.isOfflineMode(),
     };
   }

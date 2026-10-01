@@ -58,13 +58,60 @@ type AppView =
   | 'PROFILE' 
   | 'READER';
 
+// Route parsing and URL hash synchronization for deep linking and history navigation
+function parseRouteFromHash(hash: string): { view: AppView; seriesId?: string; chapterId?: string; page?: number } {
+  const clean = hash.replace(/^#\/?/, '').trim();
+  if (!clean || clean === 'home') return { view: 'HOME' };
+  if (clean === 'explorar') return { view: 'EXPLORE' };
+  if (clean === 'recomendacoes') return { view: 'RECOMMENDATIONS' };
+  if (clean === 'biblioteca') return { view: 'LIBRARY' };
+  if (clean === 'perfil') return { view: 'PROFILE' };
+  if (clean === 'sugestoes') return { view: 'SUGGESTIONS' };
+
+  if (clean.startsWith('obra/')) {
+    const parts = clean.split('/');
+    return { view: 'SERIES_DETAIL', seriesId: parts[1] };
+  }
+
+  if (clean.startsWith('leitor/')) {
+    const parts = clean.split('/');
+    const pageNum = parts[3] ? parseInt(parts[3], 10) : undefined;
+    return {
+      view: 'READER',
+      seriesId: parts[1],
+      chapterId: parts[2],
+      page: !isNaN(pageNum as number) ? pageNum : undefined,
+    };
+  }
+
+  return { view: 'HOME' };
+}
+
+function getHashForRoute(view: AppView, seriesId?: string, chapterId?: string, page?: number): string {
+  switch (view) {
+    case 'HOME': return '#/';
+    case 'EXPLORE': return '#/explorar';
+    case 'RECOMMENDATIONS': return '#/recomendacoes';
+    case 'LIBRARY': return '#/biblioteca';
+    case 'PROFILE': return '#/perfil';
+    case 'SUGGESTIONS': return '#/sugestoes';
+    case 'SERIES_DETAIL': return `#/obra/${seriesId || 'default'}`;
+    case 'READER': return page ? `#/leitor/${seriesId}/${chapterId}/${page}` : `#/leitor/${seriesId}/${chapterId}`;
+    default: return '#/';
+  }
+}
+
 export default function App() {
   const auth = useAuthProvider();
   const { newlyUnlocked, clearNewlyUnlocked } = useBadges();
-  const [currentView, setCurrentView] = useState<AppView>('HOME');
-  const [selectedSeriesId, setSelectedSeriesId] = useState<string>('soga-sombra-solar');
-  const [selectedChapterId, setSelectedChapterId] = useState<string>('chap-ss-001');
-  const [selectedPageNumber, setSelectedPageNumber] = useState<number | undefined>(undefined);
+
+  // Initialize view from URL Hash if present
+  const initialRoute = typeof window !== 'undefined' ? parseRouteFromHash(window.location.hash) : { view: 'HOME' as AppView };
+
+  const [currentView, setCurrentView] = useState<AppView>(initialRoute.view);
+  const [selectedSeriesId, setSelectedSeriesId] = useState<string>(initialRoute.seriesId || 'soga-sombra-solar');
+  const [selectedChapterId, setSelectedChapterId] = useState<string>(initialRoute.chapterId || 'chap-ss-001');
+  const [selectedPageNumber, setSelectedPageNumber] = useState<number | undefined>(initialRoute.page);
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [theme, setTheme] = useState<'light' | 'dark' | 'amoled'>(() => {
     try {
@@ -91,6 +138,24 @@ export default function App() {
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
   const [downloadedChaptersCount, setDownloadedChaptersCount] = useState<number>(0);
 
+  // Listen to hash changes (back button, forward button, direct URL navigation)
+  useEffect(() => {
+    const handleHashChange = () => {
+      const route = parseRouteFromHash(window.location.hash);
+      setCurrentView(route.view);
+      if (route.seriesId) setSelectedSeriesId(route.seriesId);
+      if (route.chapterId) setSelectedChapterId(route.chapterId);
+      if (route.page !== undefined) setSelectedPageNumber(route.page);
+    };
+
+    window.addEventListener('hashchange', handleHashChange);
+    window.addEventListener('popstate', handleHashChange);
+    return () => {
+      window.removeEventListener('hashchange', handleHashChange);
+      window.removeEventListener('popstate', handleHashChange);
+    };
+  }, []);
+
   // Check referral in URL (?ref=USERNAME)
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -109,9 +174,10 @@ export default function App() {
     }
   }, []);
 
-  // Real-time synchronization with Supabase and external editorial changes
+  // Real-time synchronization and connection resilience with Supabase
   useEffect(() => {
     SupabaseSyncService.initRealtime();
+    SupabaseSyncService.initConnectionWatchers(auth.user?.id);
     SupabaseSyncService.syncAll(auth.user?.id);
   }, [auth.user?.id]);
 
@@ -168,12 +234,20 @@ export default function App() {
     setSelectedChapterId(chapterId);
     setSelectedPageNumber(initialPage);
     setCurrentView('READER');
+    const newHash = getHashForRoute('READER', seriesId, chapterId, initialPage);
+    if (window.location.hash !== newHash) {
+      window.location.hash = newHash;
+    }
   };
 
   const handleSelectSeries = (seriesId: string) => {
     setSelectedSeriesId(seriesId);
     setCurrentView('SERIES_DETAIL');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    const newHash = getHashForRoute('SERIES_DETAIL', seriesId);
+    if (window.location.hash !== newHash) {
+      window.location.hash = newHash;
+    }
   };
 
   const openAuthWithNotice = (notice?: string, tab: 'LOGIN' | 'SIGNUP' = 'LOGIN') => {
@@ -187,6 +261,10 @@ export default function App() {
       openAuthWithNotice('Crie uma conta gratuita para salvar seu progresso e interagir com a comunidade.');
     } else {
       setCurrentView(view);
+      const newHash = getHashForRoute(view);
+      if (window.location.hash !== newHash) {
+        window.location.hash = newHash;
+      }
     }
   };
 
@@ -215,11 +293,19 @@ export default function App() {
             initialPage={selectedPageNumber}
             onBack={() => {
               setSelectedPageNumber(undefined);
-              setCurrentView('SERIES_DETAIL');
+              if (window.history.length > 1) {
+                window.history.back();
+              } else {
+                handleSelectSeries(selectedSeriesId);
+              }
             }}
             onSelectChapter={(chapId) => {
               setSelectedChapterId(chapId);
               setSelectedPageNumber(undefined);
+              const newHash = getHashForRoute('READER', selectedSeriesId, chapId);
+              if (window.location.hash !== newHash) {
+                window.location.hash = newHash;
+              }
             }}
           />
         </Suspense>

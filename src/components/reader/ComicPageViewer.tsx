@@ -19,12 +19,83 @@ export const ComicPageViewer: React.FC<ComicPageViewerProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const loadedImageRef = useRef<HTMLImageElement | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [aspectRatio, setAspectRatio] = useState<number | null>(null);
+  const [isVisible, setIsVisible] = useState(false);
 
+  // IntersectionObserver Virtualization: Only render heavy canvas when within 800px of viewport
   useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setIsVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          setIsVisible(entry.isIntersecting);
+        });
+      },
+      {
+        rootMargin: '800px 0px 800px 0px',
+        threshold: 0.01,
+      }
+    );
+
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  // Image Loading & Canvas Drawing with GPU memory lifecycle
+  useEffect(() => {
+    // If not visible and not loaded yet, wait until near viewport to download
+    if (!isVisible && !loadedImageRef.current) return;
+
     let isCancelled = false;
+
+    // Helper to draw loaded image onto HTML5 canvas
+    const drawToCanvas = (img: HTMLImageElement) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+
+      const ratio = img.naturalWidth / img.naturalHeight;
+      setAspectRatio(ratio);
+
+      // High-DPI screen support (capped at 2x to avoid GPU memory explosion)
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = img.naturalWidth * dpr;
+      canvas.height = img.naturalHeight * dpr;
+
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.scale(dpr, dpr);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight);
+      }
+
+      setLoading(false);
+      onLoaded?.();
+    };
+
+    // If image is already cached in memory, draw immediately
+    if (loadedImageRef.current) {
+      if (isVisible) {
+        requestAnimationFrame(() => {
+          if (!isCancelled && loadedImageRef.current) {
+            drawToCanvas(loadedImageRef.current);
+          }
+        });
+      }
+      return;
+    }
+
     setLoading(true);
     setError(false);
 
@@ -32,7 +103,7 @@ export const ComicPageViewer: React.FC<ComicPageViewerProps> = ({
       try {
         let finalUrl = src;
 
-        // If from Supabase Storage path, request short-lived Signed URL (60s)
+        // If from Supabase Storage path, request short-lived Signed URL if needed
         if (src.includes('supabase.co/storage/v1') || src.startsWith('chapters/')) {
           try {
             const path = src.includes('/object/public/') 
@@ -57,27 +128,8 @@ export const ComicPageViewer: React.FC<ComicPageViewerProps> = ({
 
         img.onload = () => {
           if (isCancelled) return;
-          const canvas = canvasRef.current;
-          if (!canvas) return;
-
-          const ratio = img.naturalWidth / img.naturalHeight;
-          setAspectRatio(ratio);
-
-          // Configure canvas dimensions with high-DPI awareness
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          canvas.width = img.naturalWidth * dpr;
-          canvas.height = img.naturalHeight * dpr;
-
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.scale(dpr, dpr);
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
-            ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight);
-          }
-
-          setLoading(false);
-          onLoaded?.();
+          loadedImageRef.current = img;
+          drawToCanvas(img);
         };
 
         img.onerror = () => {
@@ -86,20 +138,8 @@ export const ComicPageViewer: React.FC<ComicPageViewerProps> = ({
           const fallbackImg = new Image();
           fallbackImg.onload = () => {
             if (isCancelled) return;
-            const canvas = canvasRef.current;
-            if (!canvas) return;
-
-            const ratio = fallbackImg.naturalWidth / fallbackImg.naturalHeight;
-            setAspectRatio(ratio);
-            canvas.width = fallbackImg.naturalWidth;
-            canvas.height = fallbackImg.naturalHeight;
-
-            const ctx = canvas.getContext('2d');
-            if (ctx) {
-              ctx.drawImage(fallbackImg, 0, 0);
-            }
-            setLoading(false);
-            onLoaded?.();
+            loadedImageRef.current = fallbackImg;
+            drawToCanvas(fallbackImg);
           };
           fallbackImg.onerror = () => {
             if (isCancelled) return;
@@ -123,7 +163,7 @@ export const ComicPageViewer: React.FC<ComicPageViewerProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [src, onLoaded]);
+  }, [src, isVisible, onLoaded]);
 
   return (
     <div 
@@ -133,19 +173,26 @@ export const ComicPageViewer: React.FC<ComicPageViewerProps> = ({
         width: '100%',
         maxWidth: '1000px',
         aspectRatio: aspectRatio ? `${aspectRatio}` : undefined,
-        minHeight: loading ? '600px' : undefined,
+        minHeight: !aspectRatio ? '600px' : undefined,
       }}
       onClick={onClick}
     >
-      {/* HTML5 Canvas Element rendering the comic page directly in memory */}
-      <canvas
-        ref={canvasRef}
-        className="w-full h-auto block select-none pointer-events-none"
-        style={{
-          userSelect: 'none',
-          WebkitUserSelect: 'none',
-        }}
-      />
+      {/* Virtualized Canvas: Only mounts and allocates bitmap memory when in/near viewport */}
+      {isVisible ? (
+        <canvas
+          ref={canvasRef}
+          className="w-full h-auto block select-none pointer-events-none"
+          style={{
+            userSelect: 'none',
+            WebkitUserSelect: 'none',
+          }}
+        />
+      ) : (
+        <div 
+          className="w-full bg-neutral-900/60 flex items-center justify-center"
+          style={{ aspectRatio: aspectRatio ? `${aspectRatio}` : '2/3', minHeight: '600px' }}
+        />
+      )}
 
       {/* Transparent Protection Overlay: Blocks right-clicks, dragging and inspecting */}
       <div 
@@ -156,11 +203,11 @@ export const ComicPageViewer: React.FC<ComicPageViewerProps> = ({
       />
 
       {/* Loading Placeholder */}
-      {loading && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-neutral-950/90 text-neutral-400 gap-3 z-20">
-          <Loader2 size={32} className="animate-spin text-[#FF5500]" />
+      {loading && isVisible && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-neutral-950/80 text-neutral-400 gap-3 z-20">
+          <Loader2 size={30} className="animate-spin text-[#FF5500]" />
           <span className="text-xs font-mono tracking-wider">
-            {pageNumber ? `Carregando Página ${pageNumber}...` : 'Carregando Página...'}
+            {pageNumber ? `Página ${pageNumber}...` : 'Carregando...'}
           </span>
         </div>
       )}

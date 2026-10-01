@@ -231,12 +231,49 @@ export const ReaderEngine: React.FC<ReaderEngineProps> = ({
     return () => clearTimeout(timer);
   }, [chapter.id, chapter.number, chapter.title]);
 
-  // Pré-carregamento imediato de páginas adjacentes para transição instantânea e fluida
+  const [shareSuccessToast, setShareSuccessToast] = useState(false);
+
+  // Web Share API with clipboard fallback
+  const handleShare = async () => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}#/leitor/${series.id}/${chapter.id}/${currentPage}`;
+    const shareData = {
+      title: `${series.title} — Capítulo ${chapter.number} | SÖGA Comics`,
+      text: `Estou lendo ${series.title}, Capítulo ${chapter.number} no SÖGA! Acompanhe a leitura:`,
+      url: shareUrl,
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (err: any) {
+        if (err.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setShareSuccessToast(true);
+      setTimeout(() => setShareSuccessToast(false), 3000);
+    } catch {}
+  };
+
+  // Smart Adaptive Lookahead Preload: 3 páginas à frente e 1 para trás com prioridade de rede
   useEffect(() => {
-    const indices = [currentPage, currentPage + 1, currentPage - 2];
-    indices.forEach((idx) => {
+    const indices = [
+      currentPage,     // Próxima página (+1)
+      currentPage + 1, // Página seguinte (+2)
+      currentPage + 2, // Página seguinte (+3)
+      currentPage - 2  // Página anterior (-1)
+    ];
+
+    indices.forEach((idx, priorityIdx) => {
       if (idx >= 0 && idx < pages.length && pages[idx]?.image_url) {
         const img = new Image();
+        img.crossOrigin = 'anonymous';
+        if ('fetchPriority' in img) {
+          (img as any).fetchPriority = priorityIdx === 0 ? 'high' : 'low';
+        }
         img.src = pages[idx].image_url;
       }
     });
@@ -690,6 +727,14 @@ export const ReaderEngine: React.FC<ReaderEngineProps> = ({
               title="Ajustes do Leitor (Scroll, Cores, Zoom)"
             >
               <Sliders size={22} className="stroke-[2.2]" />
+            </button>
+
+            <button
+              onClick={handleShare}
+              className="min-h-[44px] min-w-[44px] p-2.5 flex items-center justify-center rounded-xl hover:bg-white/10 text-neutral-300 hover:text-white transition-colors cursor-pointer"
+              title="Compartilhar Obra e Capítulo (WhatsApp, Twitter, Link)"
+            >
+              <Share2 size={22} className="stroke-[2.2]" />
             </button>
 
             <button
@@ -1658,6 +1703,14 @@ export const ReaderEngine: React.FC<ReaderEngineProps> = ({
         <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-neutral-900/95 text-white text-xs font-medium border border-orange-500/40 shadow-2xl flex items-center gap-2 pointer-events-none transition-all">
           <BookmarkCheck size={15} className="text-orange-400" />
           <span>{bookmarkToast}</span>
+        </div>
+      )}
+
+      {/* Floating Toast de Compartilhamento */}
+      {shareSuccessToast && (
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-neutral-900/95 text-white text-xs font-medium border border-orange-500/50 shadow-2xl flex items-center gap-2 pointer-events-none animate-bounce">
+          <Check size={16} className="text-orange-400 stroke-[2.5]" />
+          <span>Link do capítulo copiado para a área de transferência!</span>
         </div>
       )}
 

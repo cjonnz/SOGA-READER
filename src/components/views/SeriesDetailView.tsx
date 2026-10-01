@@ -14,7 +14,8 @@ import {
   Info,
   Calendar,
   Layers,
-  Clock
+  Clock,
+  Check
 } from 'lucide-react';
 import { Series, Chapter, LibraryStatus } from '../../types';
 import { sogaStorage } from '../../services/storage';
@@ -77,6 +78,33 @@ export const SeriesDetailView: React.FC<SeriesDetailViewProps> = ({
   const resumeChapter = latestProgress 
     ? chapters.find((c) => c.id === latestProgress.chapter_id) || chapters[0]
     : chapters[0];
+
+  const [shareToast, setShareToast] = useState(false);
+
+  const handleShareSeries = async () => {
+    if (!series) return;
+    const shareUrl = `${window.location.origin}${window.location.pathname}#/obra/${series.id}`;
+    const shareData = {
+      title: `${series.title} | SÖGA Comics`,
+      text: `Leia ${series.title} online gratuitamente no SÖGA Comics!`,
+      url: shareUrl,
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (err: any) {
+        if (err.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setShareToast(true);
+      setTimeout(() => setShareToast(false), 3000);
+    } catch {}
+  };
 
   const handleToggleLibrary = (status: LibraryStatus = 'READING') => {
     if (currentLibItem) {
@@ -291,6 +319,14 @@ export const SeriesDetailView: React.FC<SeriesDetailViewProps> = ({
               title="Favoritar obra"
             >
               <Heart size={18} fill={currentLibItem?.is_favorite ? 'currentColor' : 'none'} />
+            </button>
+
+            <button
+              onClick={handleShareSeries}
+              className="p-2.5 rounded-md border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+              title="Compartilhar obra (WhatsApp, Twitter, Link)"
+            >
+              <Share2 size={18} />
             </button>
           </div>
 
@@ -586,6 +622,14 @@ export const SeriesDetailView: React.FC<SeriesDetailViewProps> = ({
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Floating Toast de Compartilhamento da Obra */}
+      {shareToast && (
+        <div className="fixed bottom-10 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-neutral-900/95 text-white text-xs font-medium border border-orange-500/50 shadow-2xl flex items-center gap-2 pointer-events-none animate-bounce">
+          <Check size={16} className="text-orange-400 stroke-[2.5]" />
+          <span>Link da obra copiado para a área de transferência!</span>
         </div>
       )}
     </div>
