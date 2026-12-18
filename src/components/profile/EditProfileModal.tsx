@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { X, Check, Upload, Lock, Loader2 } from 'lucide-react';
+import { X, Check, Upload, Lock, Loader2, Trash2 } from 'lucide-react';
 import { UserProfile, VisibilityLevel, UserVisibilitySettings } from '../../types';
 import { sogaStorage } from '../../services/storage';
 import { yomiFirestore } from '../../services/yomiFirestore';
 import { useAuth } from '../../hooks/useAuth';
 import { validateBrazilianPhone, formatBrazilianPhone } from '../../utils/validation';
+import { compressImageToDataUrl } from '../../utils/imageCompress';
 import { toast } from '../ui/toaster';
 
 interface EditProfileModalProps {
@@ -26,7 +27,9 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const [phone, setPhone] = useState(auth.profile?.phone || '');
   const [bio, setBio] = useState(auth.profile?.bio || user.bio || '');
   const [avatarUrl, setAvatarUrl] = useState(auth.profile?.avatar_url || user.avatar_url || '');
+  const [bannerUrl, setBannerUrl] = useState(auth.profile?.banner_url || user.banner_url || '');
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
   const [saving, setSaving] = useState(false);
   const [isPrivate, setIsPrivate] = useState(user.is_private || false);
   const [visibilitySettings, setVisibilitySettings] = useState<UserVisibilitySettings>(
@@ -53,11 +56,41 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     try {
       const url = await yomiFirestore.uploadUserAvatar(file);
       setAvatarUrl(url);
-      toast.success('Avatar enviado com sucesso!');
-    } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Erro ao enviar avatar.');
+      toast.success('Foto de perfil enviada!');
+    } catch {
+      try {
+        const localUrl = await compressImageToDataUrl(file, 320, 320, 0.82);
+        setAvatarUrl(localUrl);
+        toast.info('Foto aplicada localmente. Publique as regras do Firebase Storage para sincronizar na nuvem.');
+      } catch (err: unknown) {
+        setErrorMsg(err instanceof Error ? err.message : 'Erro ao carregar foto de perfil.');
+      }
     } finally {
       setUploadingAvatar(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingBanner(true);
+    setErrorMsg(null);
+    try {
+      const url = await yomiFirestore.uploadUserBanner(file);
+      setBannerUrl(url);
+      toast.success('Foto de capa enviada!');
+    } catch {
+      try {
+        const localUrl = await compressImageToDataUrl(file, 1280, 480, 0.8);
+        setBannerUrl(localUrl);
+        toast.info('Capa aplicada localmente. Publique as regras do Firebase Storage para sincronizar na nuvem.');
+      } catch (err: unknown) {
+        setErrorMsg(err instanceof Error ? err.message : 'Erro ao carregar foto de capa.');
+      }
+    } finally {
+      setUploadingBanner(false);
+      e.target.value = '';
     }
   };
 
@@ -65,42 +98,73 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     e.preventDefault();
     setErrorMsg(null);
 
-    if (!firstName.trim() || !lastName.trim()) {
-      setErrorMsg('Nome e sobrenome são obrigatórios.');
-      return;
-    }
+    const safeFirst = firstName.trim() || auth.profile?.first_name || auth.profile?.username || 'Leitor';
+    const safeLast = lastName.trim();
+    const fullName = [safeFirst, safeLast].filter(Boolean).join(' ');
 
-    const phoneCheck = validateBrazilianPhone(phone);
-    if (!phoneCheck.valid) {
-      setErrorMsg(phoneCheck.error || 'Telefone inválido.');
-      return;
+    const isAdminOwner = auth.isOwnerEmailMatch || auth.role === 'OWNER';
+    let formattedPhone = '';
+    if (phone.trim()) {
+      const phoneCheck = validateBrazilianPhone(phone);
+      if (!phoneCheck.valid) {
+        setErrorMsg(phoneCheck.error || 'Telefone inválido.');
+        return;
+      }
+      formattedPhone = phoneCheck.formatted;
     }
 
     setSaving(true);
     try {
-      await yomiFirestore.updateOwnProfile({
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        phone: phoneCheck.formatted,
+      const cleanAvatar = avatarUrl.trim();
+      const cleanBanner = bannerUrl.trim();
+      const remoteAvatar = !cleanAvatar || /^https?:\/\//i.test(cleanAvatar) ? cleanAvatar : auth.profile?.avatar_url || '';
+      const remoteBanner = !cleanBanner || /^https?:\/\//i.test(cleanBanner) ? cleanBanner : auth.profile?.banner_url || '';
+
+      let syncedCloud = true;
+      try {
+        await yomiFirestore.updateOwnProfile({
+          firstName: safeFirst,
+          lastName: safeLast,
+          phone: formattedPhone,
+          bio: bio.trim(),
+          avatarUrl: /^https?:\/\//i.test(remoteAvatar) ? remoteAvatar : '',
+          bannerUrl: /^https?:\/\//i.test(remoteBanner) ? remoteBanner : '',
+          isOwner: isAdminOwner,
+        });
+      } catch {
+        syncedCloud = false;
+      }
+
+      auth.patchProfileLocal({
+        first_name: safeFirst,
+        last_name: safeLast,
+        full_name: fullName,
+        phone: formattedPhone,
         bio: bio.trim(),
-        avatarUrl: avatarUrl.trim(),
+        avatar_url: cleanAvatar,
+        banner_url: cleanBanner,
       });
 
       const updated = sogaStorage.updateUserProfile(user.id, {
-        name: `${firstName.trim()} ${lastName.trim()}`,
+        name: fullName,
         bio: bio.trim(),
-        avatar_url: avatarUrl.trim(),
+        avatar_url: cleanAvatar,
+        banner_url: cleanBanner,
         is_private: isPrivate,
         visibility_settings: visibilitySettings,
       });
 
       onUpdated(updated);
       setSaveSuccess(true);
-      toast.success('Perfil atualizado!');
+      if (syncedCloud) {
+        toast.success('Perfil atualizado!');
+      } else {
+        toast.info('Alterações salvas neste dispositivo. Publique as regras do Firebase para sincronizar na nuvem.');
+      }
       setTimeout(() => {
         setSaveSuccess(false);
         onClose();
-      }, 500);
+      }, 450);
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Não foi possível salvar as alterações.');
     } finally {
@@ -178,19 +242,77 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
                 <div className="flex-1 space-y-1.5">
                   <label className="block text-xs font-semibold text-[var(--color-text-muted)]">
-                    Avatar (Upload no Firebase Storage)
+                    Foto de Perfil (opcional · PNG, JPEG ou WebP até 5 MB)
                   </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] hover:border-[var(--color-primary)] text-xs font-medium cursor-pointer transition-colors">
+                      {uploadingAvatar ? (
+                        <Loader2 size={14} className="animate-spin text-[var(--color-primary)]" />
+                      ) : (
+                        <Upload size={14} className="text-[var(--color-primary)]" />
+                      )}
+                      <span>{uploadingAvatar ? 'Enviando...' : avatarUrl ? 'Trocar foto' : 'Escolher foto'}</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={handleAvatarUpload}
+                        className="hidden"
+                        disabled={uploadingAvatar}
+                      />
+                    </label>
+                    {avatarUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setAvatarUrl('')}
+                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-rose-500/30 text-rose-300 hover:bg-rose-500/10 text-xs cursor-pointer transition-colors"
+                      >
+                        <Trash2 size={13} />
+                        Remover foto
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-[var(--color-text-muted)]">
+                  Foto de Capa (opcional · PNG, JPEG ou WebP até 8 MB)
+                </label>
+                <div className="relative h-24 w-full rounded-xl overflow-hidden border border-[var(--color-border)] bg-gradient-to-br from-[#100B18] via-[#21132F] to-[#7526C7]/45">
+                  {bannerUrl ? (
+                    <img src={bannerUrl} alt="Prévia da capa" className="w-full h-full object-cover object-center" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-[11px] text-[var(--color-text-muted)]">
+                      Nenhuma imagem de capa selecionada
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
                   <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] hover:border-[var(--color-primary)] text-xs font-medium cursor-pointer transition-colors">
-                    {uploadingAvatar ? <Loader2 size={14} className="animate-spin text-[var(--color-primary)]" /> : <Upload size={14} className="text-[var(--color-primary)]" />}
-                    <span>{uploadingAvatar ? 'Enviando...' : 'Escolher imagem do dispositivo'}</span>
+                    {uploadingBanner ? (
+                      <Loader2 size={14} className="animate-spin text-[var(--color-primary)]" />
+                    ) : (
+                      <Upload size={14} className="text-[var(--color-primary)]" />
+                    )}
+                    <span>{uploadingBanner ? 'Enviando...' : bannerUrl ? 'Trocar capa' : 'Escolher capa'}</span>
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
-                      onChange={handleAvatarUpload}
+                      onChange={handleBannerUpload}
                       className="hidden"
-                      disabled={uploadingAvatar}
+                      disabled={uploadingBanner}
                     />
                   </label>
+                  {bannerUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setBannerUrl('')}
+                      className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-rose-500/30 text-rose-300 hover:bg-rose-500/10 text-xs cursor-pointer transition-colors"
+                    >
+                      <Trash2 size={13} />
+                      Remover capa
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -199,19 +321,19 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                   <label className="block text-xs font-semibold text-[var(--color-text-muted)] mb-1">Nome</label>
                   <input
                     type="text"
-                    required
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="Seu nome"
                     className="w-full text-xs px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--color-text-muted)] mb-1">Sobrenome</label>
+                  <label className="block text-xs font-semibold text-[var(--color-text-muted)] mb-1">Sobrenome (opcional)</label>
                   <input
                     type="text"
-                    required
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
+                    placeholder="Opcional"
                     className="w-full text-xs px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)]"
                   />
                 </div>
@@ -234,14 +356,13 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-[var(--color-text-muted)] mb-1">
-                  Telefone Celular (BR)
+                  Telefone Celular (BR — opcional)
                 </label>
                 <input
                   type="tel"
-                  required
                   value={phone}
                   onChange={(e) => setPhone(formatBrazilianPhone(e.target.value))}
-                  placeholder="(11) 99999-9999"
+                  placeholder="Opcional"
                   className="w-full text-xs px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)]"
                 />
               </div>
@@ -326,7 +447,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={saving || uploadingAvatar}
+              disabled={saving || uploadingAvatar || uploadingBanner}
               className="px-5 py-2 text-xs font-semibold rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white transition-opacity flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
               {saveSuccess ? (

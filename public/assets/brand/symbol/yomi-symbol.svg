@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" fill="#100B18" />
+
+  <!-- Subtle atmospheric secondary accent arc -->
+  <path
+    d="M118 332C94 278 96 212 126 164C144 134 170 112 202 100"
+    stroke="#7526C7"
+    stroke-width="6"
+    stroke-linecap="round"
+    stroke-opacity="0.48"
+  />
+
+  <!-- Incomplete Japanese ink-brush enso dome -->
+  <path
+    d="M148 398C96 352 78 276 98 206C118 136 178 88 250 84C328 80 398 128 422 202C440 258 430 322 390 368C366 396 334 414 298 422C292 423 289 417 294 413C322 394 348 370 366 340C398 286 398 214 362 162C326 112 258 92 198 116C142 138 110 198 114 260C118 310 140 356 172 384C180 391 174 404 163 402C157 401 152 400 148 398Z"
+    fill="#F12D70"
+  />
+
+  <!-- Secondary delicate brush echo -->
+  <path
+    d="M396 156C422 192 436 238 432 284C428 326 408 366 376 392"
+    stroke="#F12D70"
+    stroke-width="4"
+    stroke-linecap="round"
+    stroke-opacity="0.55"
+  />
+
+  <!-- Bespoke editorial stylized Y -->
+  <path
+    d="M168 164L214 164C221 164 226 168 229 174L266 254C268 259 273 259 275 254L312 174C315 168 320 164 327 164L356 164C359 164 360 168 357 170L342 177C337 180 333 185 330 191L282 286C279 292 278 299 278 306L278 372C278 380 282 387 289 390L298 394C301 395 300 399 297 399L225 399C222 399 221 395 224 394L233 390C240 387 244 380 244 372L244 306C244 299 242 292 239 286L187 189C184 183 180 179 174 176L165 171C162 169 164 164 168 164Z"
+    fill="#F5F0F2"
+  />
+  <!-- Subtle interior hairline groove on left arm for calligraphic depth -->
+  <path
+    d="M210 182L252 264"
+    stroke="#100B18"
+    stroke-width="3"
+    stroke-linecap="round"
+    stroke-opacity="0.18"
+  />
+
+  <!-- Delicate 5-petal sakura blossom 1 (upper right) -->
+  <g transform="translate(382 128) scale(1.05)">
+    <g transform="rotate(0)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F5F0F2" />
+    </g>
+    <g transform="rotate(72)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F5F0F2" />
+    </g>
+    <g transform="rotate(144)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F5F0F2" />
+    </g>
+    <g transform="rotate(216)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F5F0F2" />
+    </g>
+    <g transform="rotate(288)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F5F0F2" />
+    </g>
+    <circle cx="0" cy="0" r="4.5" fill="#F12D70" />
+    <circle cx="0" cy="0" r="2" fill="#7526C7" />
+  </g>
+
+  <!-- Delicate 5-petal sakura blossom 2 (upper left) -->
+  <g transform="translate(122 162) scale(0.76) rotate(22)">
+    <g transform="rotate(0)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F5F0F2" />
+    </g>
+    <g transform="rotate(72)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F12D70" />
+    </g>
+    <g transform="rotate(144)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F5F0F2" />
+    </g>
+    <g transform="rotate(216)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F12D70" />
+    </g>
+    <g transform="rotate(288)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F5F0F2" />
+    </g>
+    <circle cx="0" cy="0" r="4.2" fill="#100B18" />
+    <circle cx="0" cy="0" r="2" fill="#F5F0F2" />
+  </g>
+
+  <!-- Delicate 5-petal sakura blossom 3 (lower left edge) -->
+  <g transform="translate(152 372) scale(0.66) rotate(-18)">
+    <g transform="rotate(0)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F5F0F2" />
+    </g>
+    <g transform="rotate(72)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F5F0F2" />
+    </g>
+    <g transform="rotate(144)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F5F0F2" />
+    </g>
+    <g transform="rotate(216)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F5F0F2" />
+    </g>
+    <g transform="rotate(288)">
+      <path d="M0 -3C-8 -10 -12 -20 -5 -26C-2 -28 0 -24 0 -22C0 -24 2 -28 5 -26C12 -20 8 -10 0 -3Z" fill="#F5F0F2" />
+    </g>
+    <circle cx="0" cy="0" r="4.5" fill="#7526C7" />
+  </g>
+
+  <!-- Floating single sakura petals -->
+  <path d="M406 230C414 221 426 222 426 232C419 239 409 239 406 230Z" fill="#F5F0F2" fill-opacity="0.9" />
+  <path d="M352 414C360 406 371 408 370 417C363 423 354 422 352 414Z" fill="#F12D70" fill-opacity="0.92" />
+  <path d="M100 284C93 275 93 266 102 264C109 271 108 280 100 284Z" fill="#7526C7" fill-opacity="0.88" />
+</svg>

@@ -13,10 +13,15 @@ import {
   Mail,
   Phone,
   Calendar,
+  Camera,
+  ImagePlus,
+  Trash2,
+  Loader2,
   ShieldCheck,
   ArrowRight,
 } from 'lucide-react';
 import { sogaStorage } from '../../services/storage';
+import { yomiFirestore } from '../../services/yomiFirestore';
 import {
   UserProfile,
   Collection,
@@ -35,11 +40,14 @@ import { EditProfileModal } from '../profile/EditProfileModal';
 import { CreateCollectionModal } from '../profile/CreateCollectionModal';
 import { FollowersModal } from '../profile/FollowersModal';
 import { useAuth } from '../../hooks/useAuth';
-import { Badge, SOGA_BADGES, UserBadgeProgress } from '../../data/badges';
+import { Badge, YOMI_BADGES, UserBadgeProgress } from '../../data/badges';
 import { BadgeEngine } from '../../services/badgeEngine';
 import { BadgeCard } from '../badges/BadgeCard';
+import { BadgeDetailModal } from '../profile/BadgeDetailModal';
 import { ReferralLinkBox } from '../profile/ReferralLinkBox';
 import { ReadingHeatmap } from '../profile/ReadingHeatmap';
+import { ReadingStatsCharts } from '../profile/ReadingStatsCharts';
+import { compressImageToDataUrl } from '../../utils/imageCompress';
 import { toast } from '../ui/toaster';
 
 interface ProfileViewProps {
@@ -55,13 +63,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenReader,
   onOpenAuthModal,
 }) => {
-  const { user, profile, role, isVisitor, signOut, refreshProfile } = useAuth();
+  const { user, profile, role, isVisitor, isOwnerEmailMatch, signOut, patchProfileLocal } = useAuth();
 
   const [activeTab, setActiveTab] = useState<TabType>('OVERVIEW');
   const [badgesWithProgress, setBadgesWithProgress] = useState<{ badge: Badge; progress: UserBadgeProgress }[]>([]);
   const [pinnedBadges, setPinnedBadges] = useState<Badge[]>([]);
   const [badgeCategoryFilter, setBadgeCategoryFilter] = useState<string>('ALL');
   const [badgeRarityFilter, setBadgeRarityFilter] = useState<string>('ALL');
+  const [selectedBadgeDetail, setSelectedBadgeDetail] = useState<{ badge: Badge; progress: UserBadgeProgress } | null>(null);
 
   const [allSeries, setAllSeries] = useState<Series[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
@@ -80,8 +89,98 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [showEditModal, setShowEditModal] = useState<boolean>(false);
   const [showCreateCollectionModal, setShowCreateCollectionModal] = useState<boolean>(false);
   const [showFollowersModal, setShowFollowersModal] = useState<boolean>(false);
+  const [uploadingQuickAvatar, setUploadingQuickAvatar] = useState<boolean>(false);
+  const [uploadingQuickBanner, setUploadingQuickBanner] = useState<boolean>(false);
 
   const effectiveUserId = user?.uid || '';
+
+  const handleQuickAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !effectiveUserId) return;
+    setUploadingQuickAvatar(true);
+    try {
+      const url = await yomiFirestore.uploadUserAvatar(file);
+      let syncedCloud = true;
+      await yomiFirestore.updateOwnAvatar(url).catch(() => {
+        syncedCloud = false;
+      });
+      patchProfileLocal({ avatar_url: url });
+      loadData();
+      if (syncedCloud) toast.success('Foto de perfil atualizada!');
+      else toast.info('Foto salva na nuvem (Storage) e aplicada neste dispositivo.');
+    } catch {
+      try {
+        const localUrl = await compressImageToDataUrl(file, 320, 320, 0.82);
+        patchProfileLocal({ avatar_url: localUrl });
+        loadData();
+        toast.info('Foto aplicada localmente. Publique as regras do Firebase Storage para sincronizar na nuvem.');
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Erro ao carregar foto de perfil.');
+      }
+    } finally {
+      setUploadingQuickAvatar(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleQuickAvatarRemove = async () => {
+    if (!effectiveUserId) return;
+    setUploadingQuickAvatar(true);
+    try {
+      await yomiFirestore.updateOwnAvatar('').catch(() => {});
+      patchProfileLocal({ avatar_url: '' });
+      loadData();
+      toast.success('Foto de perfil removida.');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao remover foto de perfil.');
+    } finally {
+      setUploadingQuickAvatar(false);
+    }
+  };
+
+  const handleQuickBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !effectiveUserId) return;
+    setUploadingQuickBanner(true);
+    try {
+      const url = await yomiFirestore.uploadUserBanner(file);
+      let syncedCloud = true;
+      await yomiFirestore.updateOwnBanner(url).catch(() => {
+        syncedCloud = false;
+      });
+      patchProfileLocal({ banner_url: url });
+      loadData();
+      if (syncedCloud) toast.success('Foto de capa atualizada!');
+      else toast.info('Capa salva na nuvem (Storage) e aplicada neste dispositivo.');
+    } catch {
+      try {
+        const localUrl = await compressImageToDataUrl(file, 1280, 480, 0.8);
+        patchProfileLocal({ banner_url: localUrl });
+        loadData();
+        toast.info('Capa aplicada localmente. Publique as regras do Firebase Storage para sincronizar na nuvem.');
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Erro ao carregar foto de capa.');
+      }
+    } finally {
+      setUploadingQuickBanner(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleQuickBannerRemove = async () => {
+    if (!effectiveUserId) return;
+    setUploadingQuickBanner(true);
+    try {
+      await yomiFirestore.updateOwnBanner('').catch(() => {});
+      patchProfileLocal({ banner_url: '' });
+      loadData();
+      toast.success('Foto de capa removida.');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao remover foto de capa.');
+    } finally {
+      setUploadingQuickBanner(false);
+    }
+  };
 
   const loadBadges = useCallback(async () => {
     if (!effectiveUserId) {
@@ -176,6 +275,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   }, [badgesWithProgress, badgeCategoryFilter, badgeRarityFilter]);
 
   const unlockedCount = badgesWithProgress.filter((i) => i.progress.unlocked).length;
+  const exploredGenres = useMemo(
+    () => (effectiveUserId ? BadgeEngine.getExploredGenres(effectiveUserId) : []),
+    [effectiveUserId, allSeries, currentlyReading, completedWorks],
+  );
 
   if (isVisitor || !user || !profile) {
     return (
@@ -209,7 +312,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </li>
             <li className="flex items-center gap-2">
               <Check size={14} className="text-emerald-400" />
-              Desbloqueio de 19 marcas de leitura e histórico detalhado
+              Desbloqueio de {YOMI_BADGES.length} marcas de leitura, tempo e gêneros
             </li>
           </ul>
 
@@ -228,8 +331,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const displayName = profile.full_name || profile.first_name || profile.username;
   const displayUsername = profile.username;
-  const avatarUrl = profile.avatar_url || '';
-  const bannerUrl = currentUserData.banner_url || '';
+  const avatarUrl =
+    profile.avatar_url || (currentUserData.id === effectiveUserId ? currentUserData.avatar_url : '') || '';
+  const bannerUrl =
+    profile.banner_url || (currentUserData.id === effectiveUserId ? currentUserData.banner_url : '') || '';
   const bio = profile.bio || 'Leitor verificado da plataforma YOMI.';
 
   const totalMinutes = Math.max(
@@ -271,6 +376,44 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-[#100B18]/90 via-transparent to-transparent" />
 
+          <div className="absolute top-4 left-4 flex items-center gap-2">
+            <label
+              title={bannerUrl ? 'Alterar foto de capa' : 'Adicionar foto de capa'}
+              className="px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-black/65 hover:bg-black/80 text-white border border-white/20 backdrop-blur-md inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              {uploadingQuickBanner ? (
+                <Loader2 size={13} className="animate-spin text-[#F12D70]" />
+              ) : (
+                <ImagePlus size={13} className="text-[#F12D70]" />
+              )}
+              <span>
+                {uploadingQuickBanner
+                  ? 'Enviando...'
+                  : bannerUrl
+                    ? 'Alterar capa'
+                    : 'Adicionar capa'}
+              </span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleQuickBannerUpload}
+                disabled={uploadingQuickBanner}
+                className="hidden"
+              />
+            </label>
+            {bannerUrl && (
+              <button
+                type="button"
+                onClick={handleQuickBannerRemove}
+                disabled={uploadingQuickBanner}
+                title="Remover foto de capa"
+                className="p-1.5 rounded-xl bg-black/65 hover:bg-rose-600/80 text-white/90 border border-white/20 backdrop-blur-md cursor-pointer transition-colors disabled:opacity-50"
+              >
+                <Trash2 size={13} />
+              </button>
+            )}
+          </div>
+
           <div className="absolute top-4 right-4 flex items-center gap-2">
             <span className="px-3 py-1 rounded-full text-[11px] font-mono font-bold tracking-wide uppercase bg-black/60 text-white border border-white/20 backdrop-blur-md flex items-center gap-1.5">
               <ShieldCheck size={12} className="text-[var(--color-primary)]" />
@@ -282,7 +425,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <div className="px-6 pb-6 pt-0 relative">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-14 mb-4">
             <div className="flex flex-col sm:flex-row items-center sm:items-end gap-4 text-center sm:text-left">
-              <div className="relative">
+              <div className="relative group">
                 {avatarUrl ? (
                   <img
                     src={avatarUrl}
@@ -294,13 +437,41 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     {(displayUsername || displayName || 'Y')[0].toUpperCase()}
                   </div>
                 )}
+                <label
+                  title="Alterar foto de perfil"
+                  className="absolute -bottom-1.5 -right-1.5 w-9 h-9 rounded-xl bg-[#F12D70] hover:bg-[#d82462] border-2 border-[var(--color-surface)] text-white flex items-center justify-center shadow-lg cursor-pointer transition-colors"
+                >
+                  {uploadingQuickAvatar ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : (
+                    <Camera size={15} />
+                  )}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleQuickAvatarUpload}
+                    disabled={uploadingQuickAvatar}
+                    className="hidden"
+                  />
+                </label>
+                {avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={handleQuickAvatarRemove}
+                    disabled={uploadingQuickAvatar}
+                    title="Remover foto de perfil"
+                    className="absolute -bottom-1.5 -left-1.5 w-7 h-7 rounded-lg bg-black/75 hover:bg-rose-600/90 border border-white/25 text-white flex items-center justify-center shadow cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                )}
               </div>
 
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                   <h1 className="font-display text-2xl font-bold">{displayName}</h1>
                   <SogaBadge variant="brand" size="xs">
-                    {role === 'OWNER' ? 'PROPRIETÁRIO' : role}
+                    {role === 'OWNER' || isOwnerEmailMatch ? 'PROPRIETÁRIO' : role}
                   </SogaBadge>
                 </div>
 
@@ -361,7 +532,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="flex items-center gap-2 text-[var(--color-text-muted)]">
               <Phone size={14} className="text-[var(--color-primary)] shrink-0" />
-              <span>{profile.phone || 'Não informado'}</span>
+              <span>{profile.phone || 'Opcional'}</span>
             </div>
             <div className="flex items-center gap-2 text-[var(--color-text-muted)]">
               <Calendar size={14} className="text-[var(--color-primary)] shrink-0" />
@@ -389,7 +560,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             <div className="flex items-center gap-1.5 text-[var(--color-text-muted)]">
               <strong className="text-[var(--color-text)] font-mono text-sm">
-                {unlockedCount} / {SOGA_BADGES.length}
+                {unlockedCount} / {YOMI_BADGES.length}
               </strong>
               <span>Marcas</span>
             </div>
@@ -400,7 +571,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <div className="flex items-center overflow-x-auto border-t border-[var(--color-border)] px-6 scrollbar-none bg-[var(--color-background)]/40 text-xs font-medium">
           {[
             { id: 'OVERVIEW', label: 'Visão Geral' },
-            { id: 'BADGES', label: `Marcas & Conquistas (${unlockedCount}/${SOGA_BADGES.length})` },
+            { id: 'BADGES', label: `Marcas & Conquistas (${unlockedCount}/${YOMI_BADGES.length})` },
             { id: 'COLLECTIONS', label: 'Listas & Coleções' },
             { id: 'STATS', label: 'Estatísticas' },
             { id: 'BOOKMARKS', label: `Marcadores & Notas (${bookmarks.length + pageNotes.length})` },
@@ -424,6 +595,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {activeTab === 'OVERVIEW' && (
         <div className="space-y-6">
           <ReadingHeatmap />
+          <ReadingStatsCharts
+            userId={effectiveUserId}
+            allSeries={allSeries}
+            totalMinutes={totalMinutes}
+          />
           <ReferralLinkBox username={displayUsername} />
 
           <div className="space-y-3">
@@ -474,27 +650,42 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* TAB CONTENT: 2. BADGES */}
       {activeTab === 'BADGES' && (
         <div className="space-y-6">
-          <div className="p-5 sm:p-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
-            <div className="space-y-1.5">
-              <h3 className="font-display text-lg sm:text-xl font-bold flex items-center gap-2">
-                <Award size={22} className="text-amber-500" />
-                Marcas & Conquistas YOMI
-              </h3>
-              <p className="text-xs sm:text-sm text-[var(--color-text-muted)] max-w-xl">
-                19 conquistas mapeadas para sua jornada de leitor. Fixe até 3 marcas desbloqueadas no topo do seu perfil!
-              </p>
+          <div className="p-5 sm:p-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] flex flex-col gap-5 shadow-xs">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <h3 className="font-display text-2xl font-semibold flex items-center gap-2">
+                  <Award size={22} className="text-amber-500" />
+                  Marcas & Conquistas YOMI
+                </h3>
+                <p className="text-xs sm:text-sm text-[var(--color-text-muted)] max-w-xl">
+                  {YOMI_BADGES.length} conquistas desbloqueáveis por tempo de leitura, gêneros explorados e engajamento. Fixe até 3 no topo do perfil!
+                </p>
+              </div>
+
+              <div className="text-left sm:text-right shrink-0">
+                <span className="text-xs sm:text-sm font-semibold tabular-nums">
+                  {unlockedCount} de {YOMI_BADGES.length} desbloqueadas
+                </span>
+                <div className="w-44 bg-white/10 h-2 rounded-full overflow-hidden mt-1.5">
+                  <div
+                    className="bg-gradient-to-r from-[#7526C7] to-[#F12D70] h-full rounded-full transition-all duration-500"
+                    style={{ width: `${(unlockedCount / YOMI_BADGES.length) * 100}%` }}
+                  />
+                </div>
+              </div>
             </div>
 
-            <div className="text-left sm:text-right shrink-0">
-              <span className="text-xs sm:text-sm font-mono font-bold">
-                {unlockedCount} de {SOGA_BADGES.length} desbloqueadas
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-3 border-t border-[var(--color-border)] text-xs text-[var(--color-text-muted)]">
+              <span className="tabular-nums">
+                Tempo acumulado:{' '}
+                <strong className="text-[#F5F0F2]">{formattedReadingTime}</strong>
               </span>
-              <div className="w-40 bg-white/10 h-2.5 rounded-full overflow-hidden mt-1.5 p-0.5">
-                <div
-                  className="bg-gradient-to-r from-[var(--color-purple)] to-[var(--color-primary)] h-full rounded-full transition-all duration-500"
-                  style={{ width: `${(unlockedCount / SOGA_BADGES.length) * 100}%` }}
-                />
-              </div>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">
+                Gêneros explorados:{' '}
+                <strong className="text-[#F5F0F2]">{exploredGenres.length}</strong>
+                {exploredGenres.length > 0 ? ` (${exploredGenres.slice(0, 4).join(', ')}${exploredGenres.length > 4 ? '…' : ''})` : ''}
+              </span>
             </div>
           </div>
 
@@ -503,7 +694,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span className="font-semibold mr-1">Categoria:</span>
               {[
                 { id: 'ALL', label: 'Todas' },
-                { id: 'LEITURA', label: 'Leitura & Maratonas' },
+                { id: 'LEITURA', label: 'Tempo & Leitura' },
+                { id: 'GÊNEROS', label: 'Gêneros Explorados' },
                 { id: 'ENGAJAMENTO', label: 'Engajamento' },
                 { id: 'SOCIAL', label: 'Social' },
                 { id: 'FIDELIDADE', label: 'Fidelidade' },
@@ -555,6 +747,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 progress={progress}
                 onTogglePin={handleTogglePin}
                 canPin={progress.unlocked}
+                onClick={() => setSelectedBadgeDetail({ badge, progress })}
               />
             ))}
           </div>
@@ -625,6 +818,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
 
+          <ReadingStatsCharts
+            userId={effectiveUserId}
+            allSeries={allSeries}
+            totalMinutes={totalMinutes}
+          />
           <ReadingHeatmap />
         </div>
       )}
@@ -772,8 +970,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           isOpen={showEditModal}
           onClose={() => setShowEditModal(false)}
           user={currentUserData}
-          onUpdated={async () => {
-            await refreshProfile();
+          onUpdated={() => {
             loadData();
           }}
         />
@@ -810,6 +1007,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {showNotificationModal && (
         <NotificationSettingsModal isOpen={showNotificationModal} onClose={() => setShowNotificationModal(false)} />
       )}
+
+      <BadgeDetailModal
+        badge={selectedBadgeDetail?.badge || null}
+        progress={selectedBadgeDetail?.progress || null}
+        onClose={() => setSelectedBadgeDetail(null)}
+      />
     </div>
   );
 };

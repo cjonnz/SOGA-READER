@@ -1,952 +1,431 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Activity,
   BookOpen,
-  Upload,
-  ShieldAlert,
-  Users,
-  UserCog,
-  Settings,
-  Plus,
+  FileText,
+  LayoutDashboard,
   Loader2,
-  Check,
-  XCircle,
-  Edit3,
-  Crown,
+  Menu,
+  MessageSquare,
+  RefreshCw,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  Upload,
+  UserCog,
+  Users,
+  X,
 } from 'lucide-react';
 import {
-  AccountStatus,
   AppSettings,
   AuditLogItem,
-  Chapter,
+  CommentItem,
   ProcessingUploadJob,
   ReportItem,
   Series,
-  SeriesStatus,
   StaffInvite,
-  StaffRole,
   StaffRoleRecord,
   SuggestionItem,
+  SystemHealthSnapshot,
   UserAccount,
 } from '../../types';
 import { useAuth } from '../../hooks/useAuth';
-import { yomiFirestore, isOwnerEmail } from '../../services/yomiFirestore';
-import { sogaStorage } from '../../services/storage';
-import { processAndUploadChapterPdf } from '../../services/pdfProcessor';
-import { DeleteButton } from '../ui/DeleteButton';
+import { yomiFirestore } from '../../services/yomiFirestore';
 import { toast } from '../ui/toaster';
-
-type AdminTab = 'CATALOG' | 'UPLOAD' | 'MODERATION' | 'USERS' | 'STAFF' | 'SETTINGS';
+import { AdminModuleId } from '../admin/AdminShared';
+import { HealthPanel, OverviewPanel } from '../admin/OverviewAndHealthPanels';
+import { CatalogPanel, UploadsPanel } from '../admin/CatalogAndUploadsPanels';
+import { CommunityPanel, ModerationPanel } from '../admin/ModerationAndCommunityPanels';
+import { StaffPanel, UsersPanel } from '../admin/UsersAndStaffPanels';
+import { AuditPanel, SettingsPanel } from '../admin/SettingsAndAuditPanels';
 
 export const AdminView: React.FC = () => {
   const {
     user,
     role,
+    loading: authLoading,
+    isVisitor,
+    isOwnerClaim,
+    isOwnerEmailMatch,
+    isAccountRestricted,
     isStaff,
+    hasAdminPanelAccess,
     canManageCatalog,
     canModerate,
     canManageUsers,
     canManageStaff,
+    refreshClaims,
   } = useAuth();
 
-  const availableTabs: { id: AdminTab; label: string; icon: React.ReactNode; visible: boolean }[] = [
-    { id: 'CATALOG', label: 'Catálogo & Obras', icon: <BookOpen size={15} />, visible: canManageCatalog },
-    { id: 'UPLOAD', label: 'Upload de PDF', icon: <Upload size={15} />, visible: canManageCatalog },
+  const modules: Array<{
+    id: AdminModuleId;
+    label: string;
+    icon: React.ReactNode;
+    visible: boolean;
+  }> = [
+    { id: 'OVERVIEW', label: 'Visão geral', icon: <LayoutDashboard size={15} />, visible: hasAdminPanelAccess },
+    { id: 'CATALOG', label: 'Catálogo', icon: <BookOpen size={15} />, visible: canManageCatalog },
+    { id: 'UPLOADS', label: 'Capítulos e uploads', icon: <Upload size={15} />, visible: canManageCatalog },
     { id: 'MODERATION', label: 'Moderação', icon: <ShieldAlert size={15} />, visible: canModerate },
     { id: 'USERS', label: 'Usuários', icon: <Users size={15} />, visible: canManageUsers },
-    { id: 'STAFF', label: 'Equipe & Papéis', icon: <UserCog size={15} />, visible: canManageStaff },
-    { id: 'SETTINGS', label: 'Configurações & Auditoria', icon: <Settings size={15} />, visible: canManageUsers },
+    { id: 'STAFF', label: 'Equipe e permissões', icon: <UserCog size={15} />, visible: canManageStaff },
+    { id: 'COMMUNITY', label: 'Comunidade', icon: <MessageSquare size={15} />, visible: canModerate },
+    { id: 'SETTINGS', label: 'Configurações', icon: <Settings size={15} />, visible: canManageUsers },
+    { id: 'AUDIT', label: 'Auditoria', icon: <FileText size={15} />, visible: canManageUsers },
+    { id: 'HEALTH', label: 'Saúde do sistema', icon: <Activity size={15} />, visible: hasAdminPanelAccess },
   ];
 
-  const firstAllowedTab = availableTabs.find((t) => t.visible)?.id || 'CATALOG';
-  const [activeTab, setActiveTab] = useState<AdminTab>(firstAllowedTab);
+  const [activeTab, setActiveTab] = useState<AdminModuleId>('OVERVIEW');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshingClaims, setRefreshingClaims] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Catalog State
+  // Real Firestore Data States (zero mocks)
   const [seriesList, setSeriesList] = useState<Series[]>([]);
-  const [editingSeriesId, setEditingSeriesId] = useState<string | null>(null);
-  const [title, setTitle] = useState('');
-  const [author, setAuthor] = useState('');
-  const [synopsis, setSynopsis] = useState('');
-  const [genresInput, setGenresInput] = useState('');
-  const [status, setStatus] = useState<SeriesStatus>('EM_LANCAMENTO');
-  const [language, setLanguage] = useState('pt-BR');
-  const [coverUrl, setCoverUrl] = useState('');
-  const [published, setPublished] = useState(true);
-  const [savingSeries, setSavingSeries] = useState(false);
-  const [uploadingCover, setUploadingCover] = useState(false);
-  const [selectedSeriesChapters, setSelectedSeriesChapters] = useState<{
-    seriesId: string;
-    chapters: Chapter[];
-  } | null>(null);
-
-  // PDF Upload State
-  const [uploadSeriesId, setUploadSeriesId] = useState('');
-  const [uploadChapterNum, setUploadChapterNum] = useState('1');
-  const [uploadChapterTitle, setUploadChapterTitle] = useState('');
-  const [uploadPublished, setUploadPublished] = useState(true);
-  const [selectedPdfFile, setSelectedPdfFile] = useState<File | null>(null);
-  const [activeJob, setActiveJob] = useState<ProcessingUploadJob | null>(null);
   const [uploadHistory, setUploadHistory] = useState<ProcessingUploadJob[]>([]);
-  const abortControllerRef = useRef<AbortController | null>(null);
-
-  // Moderation & Suggestions State
   const [reports, setReports] = useState<ReportItem[]>([]);
   const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
-  const [adminResponses, setAdminResponses] = useState<Record<string, string>>({});
-
-  // Users & Staff State
+  const [comments, setComments] = useState<CommentItem[]>([]);
   const [accounts, setAccounts] = useState<UserAccount[]>([]);
   const [staffRoles, setStaffRoles] = useState<StaffRoleRecord[]>([]);
   const [staffInvites, setStaffInvites] = useState<StaffInvite[]>([]);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<Exclude<StaffRole, 'OWNER'>>('EDITOR');
-
-  // Settings & Audit State
   const [appSettings, setAppSettings] = useState<AppSettings | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
+  const [healthSnapshot, setHealthSnapshot] = useState<SystemHealthSnapshot | null>(null);
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [counts, setCounts] = useState<{
+    seriesCount: number | null;
+    chaptersCount: number | null;
+    usersCount: number | null;
+    openReportsCount: number | null;
+    failedUploadsCount: number | null;
+  }>({
+    seriesCount: null,
+    chaptersCount: null,
+    usersCount: null,
+    openReportsCount: null,
+    failedUploadsCount: null,
+  });
 
   const loadAllAdminData = useCallback(async () => {
-    if (!isStaff) return;
+    if (!hasAdminPanelAccess) return;
+    setRefreshing(true);
+    setLoadError(null);
     try {
+      // Safe public reads allowed even while owner:true Custom Claim is pending
+      const tasks: Promise<unknown>[] = [
+        yomiFirestore.getAppSettings().then(setAppSettings),
+        yomiFirestore.listSuggestions().then(setSuggestions),
+      ];
+
+      if (!isStaff) {
+        tasks.push(
+          yomiFirestore.listSeries(false).then((pubSeries) => {
+            setSeriesList(pubSeries);
+            setCounts({
+              seriesCount: pubSeries.length,
+              chaptersCount: null,
+              usersCount: null,
+              openReportsCount: null,
+              failedUploadsCount: null,
+            });
+          }),
+        );
+        await Promise.allSettled(tasks);
+        return;
+      }
+
+      tasks.push(yomiFirestore.getAdminOverviewCounts().then(setCounts));
       if (canManageCatalog) {
-        const [s, jobs] = await Promise.all([
-          yomiFirestore.listSeries(true),
-          yomiFirestore.listProcessingUploads(),
-        ]);
-        setSeriesList(s);
-        setUploadHistory(jobs);
-        if (!uploadSeriesId && s.length > 0) setUploadSeriesId(s[0].id);
+        tasks.push(
+          yomiFirestore.listSeries(true).then(setSeriesList),
+          yomiFirestore.listProcessingUploads().then(setUploadHistory),
+        );
       }
       if (canModerate) {
-        const [reps, sugs] = await Promise.all([
-          yomiFirestore.listReports(),
-          yomiFirestore.listSuggestions(),
-        ]);
-        setReports(reps);
-        setSuggestions(sugs);
+        tasks.push(
+          yomiFirestore.listReports().then(setReports),
+          yomiFirestore.listAllCommentsForAdmin().then(setComments),
+        );
       }
       if (canManageUsers) {
-        const [accs, logs, settings] = await Promise.all([
-          yomiFirestore.listAllAccountsForAdmin(),
-          yomiFirestore.listAuditLogs(),
-          yomiFirestore.getAppSettings(),
-        ]);
-        setAccounts(accs);
-        setAuditLogs(logs);
-        setAppSettings(settings);
+        tasks.push(
+          yomiFirestore.listAllAccountsForAdmin().then(setAccounts),
+          yomiFirestore.listAuditLogs().then(setAuditLogs),
+        );
       }
       if (canManageStaff) {
-        const [roles, invites] = await Promise.all([
-          yomiFirestore.listStaffRoles(),
-          yomiFirestore.listStaffInvites(),
-        ]);
-        setStaffRoles(roles);
-        setStaffInvites(invites);
+        tasks.push(
+          yomiFirestore.listStaffRoles().then(setStaffRoles),
+          yomiFirestore.listStaffInvites().then(setStaffInvites),
+        );
       }
+      await Promise.allSettled(tasks);
     } catch (err) {
-      console.error('[AdminView] Erro ao carregar painel:', err);
+      const msg = err instanceof Error ? err.message : 'Erro ao consultar dados administrativos.';
+      setLoadError(msg);
+    } finally {
+      setRefreshing(false);
     }
-  }, [isStaff, canManageCatalog, canModerate, canManageUsers, canManageStaff, uploadSeriesId]);
+  }, [hasAdminPanelAccess, isStaff, canManageCatalog, canModerate, canManageUsers, canManageStaff]);
+
+  const runHealthDiagnostics = useCallback(async () => {
+    if (!hasAdminPanelAccess) return;
+    setHealthLoading(true);
+    try {
+      const snap = await yomiFirestore.runSystemHealthChecks({
+        hasOwnerClaim: isOwnerClaim,
+        role: isOwnerEmailMatch ? 'OWNER' : role,
+        isStaff,
+      });
+      setHealthSnapshot(snap);
+    } finally {
+      setHealthLoading(false);
+    }
+  }, [hasAdminPanelAccess, isOwnerClaim, isOwnerEmailMatch, isStaff, role]);
 
   useEffect(() => {
+    if (!hasAdminPanelAccess) return;
     void loadAllAdminData();
-  }, [loadAllAdminData]);
+    void runHealthDiagnostics();
+  }, [hasAdminPanelAccess, loadAllAdminData, runHealthDiagnostics]);
 
-  if (!isStaff) {
+  const handleRefreshClaims = async () => {
+    setRefreshingClaims(true);
+    try {
+      const hasClaim = await refreshClaims();
+      if (hasClaim) toast.success('Custom Claim owner: true confirmada!');
+      else toast.info('ID Token revalidado. Claim owner: true não encontrada.');
+    } finally {
+      setRefreshingClaims(false);
+    }
+  };
+
+  if (authLoading) {
     return (
-      <div className="max-w-lg mx-auto py-16 text-center space-y-3">
-        <ShieldAlert size={36} className="mx-auto text-rose-400" />
-        <h2 className="font-display text-xl font-bold">Acesso Restrito à Equipe Editorial</h2>
-        <p className="text-xs text-[var(--color-text-muted)]">
-          Sua conta atual ({role}) não possui permissão administrativa para acessar este painel.
-        </p>
+      <div className="max-w-md mx-auto py-24 text-center space-y-3">
+        <Loader2 size={28} className="mx-auto animate-spin text-[#F12D70]" />
+        <p className="text-xs text-[#A99EAD]">Verificando sessão e permissões...</p>
       </div>
     );
   }
 
-  const resetSeriesForm = () => {
-    setEditingSeriesId(null);
-    setTitle('');
-    setAuthor('');
-    setSynopsis('');
-    setGenresInput('');
-    setStatus('EM_LANCAMENTO');
-    setLanguage('pt-BR');
-    setCoverUrl('');
-    setPublished(true);
-  };
-
-  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const tempSeriesId = editingSeriesId || `ser_${Date.now()}`;
-    if (!editingSeriesId) setEditingSeriesId(tempSeriesId);
-    setUploadingCover(true);
-    try {
-      const url = await yomiFirestore.uploadSeriesCover(tempSeriesId, file);
-      setCoverUrl(url);
-      toast.success('Capa enviada para o Firebase Storage!');
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Erro ao enviar capa.');
-    } finally {
-      setUploadingCover(false);
-    }
-  };
-
-  const handleSaveSeries = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingSeries(true);
-    const id = editingSeriesId || `ser_${Date.now()}`;
-    const existing = seriesList.find((s) => s.id === id);
-    try {
-      const saved = await yomiFirestore.upsertSeries({
-        id,
-        title: title.trim(),
-        author: author.trim(),
-        synopsis: synopsis.trim(),
-        genres: genresInput
-          .split(',')
-          .map((g) => g.trim())
-          .filter(Boolean)
-          .slice(0, 10),
-        status,
-        language: language.trim() || 'pt-BR',
-        cover_url: coverUrl.trim(),
-        published,
-        rating_avg: existing?.rating_avg || 0,
-        rating_count: existing?.rating_count || 0,
-        views_count: existing?.views_count || 0,
-        chapters_count: existing?.chapters_count || 0,
-        created_at: existing?.created_at || new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      });
-      sogaStorage.upsertSeriesLocal(saved);
-      await yomiFirestore.appendAuditLog({
-        action: existing ? 'SERIES_UPDATE' : 'SERIES_CREATE',
-        targetType: 'SERIES',
-        targetId: saved.id,
-        details: `${saved.title} (${saved.published ? 'Publicada' : 'Rascunho'})`,
-      });
-      toast.success('Obra salva no Firestore!');
-      resetSeriesForm();
-      await loadAllAdminData();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Erro ao salvar obra.');
-    } finally {
-      setSavingSeries(false);
-    }
-  };
-
-  const handleStartPdfUpload = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const targetSeries = seriesList.find((s) => s.id === uploadSeriesId);
-    if (!targetSeries || !selectedPdfFile) {
-      toast.warning('Selecione uma obra e um arquivo PDF.');
-      return;
-    }
-
-    const num = Number(uploadChapterNum);
-    if (Number.isNaN(num) || num < 0) {
-      toast.warning('Número de capítulo inválido.');
-      return;
-    }
-
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    try {
-      const result = await processAndUploadChapterPdf({
-        file: selectedPdfFile,
-        series: targetSeries,
-        chapterNumber: num,
-        chapterTitle: uploadChapterTitle,
-        published: uploadPublished,
-        signal: controller.signal,
-        onProgress: (job) => setActiveJob(job),
-      });
-      sogaStorage.upsertChapterLocal(result.chapter);
-      toast.success(`Capítulo ${result.chapter.number} publicado com ${result.pages.length} páginas!`);
-      setSelectedPdfFile(null);
-      setUploadChapterTitle('');
-      await loadAllAdminData();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Falha no processamento do PDF.');
-      await loadAllAdminData();
-    } finally {
-      abortControllerRef.current = null;
-    }
-  };
-
-  return (
-    <div className="space-y-6 pb-20">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold">Painel Editorial YOMI</h1>
-          <p className="text-xs text-[var(--color-text-muted)]">
-            Sessão autenticada: {user?.email} · Papel atual: <strong className="text-[var(--color-primary)]">{role}</strong>
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {availableTabs
-            .filter((t) => t.visible)
-            .map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-3 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                  activeTab === tab.id
-                    ? 'bg-[var(--color-primary)] text-white'
-                    : 'bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-white'
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-              </button>
-            ))}
+  // Allow verified owner email (jonjoaoneves@gmail.com) immediate UI access to the editorial panel.
+  // Server-side Firestore/Storage rules continue enforcing Custom Claim owner:true.
+  if (!hasAdminPanelAccess) {
+    return (
+      <div className="max-w-xl mx-auto py-16 px-4">
+        <div className="rounded-2xl border border-[#382641] bg-[#21132F] p-8 text-center space-y-4">
+          <ShieldAlert size={40} className="mx-auto text-[#F12D70]" />
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#F5F0F2]">
+            Acesso Restrito ao Painel YOMI
+          </h1>
+          {isVisitor ? (
+            <p className="text-xs sm:text-sm text-[#A99EAD] leading-relaxed">
+              Faça login com uma conta Google verificada autorizada para acessar o painel administrativo.
+            </p>
+          ) : isAccountRestricted ? (
+            <p className="text-xs sm:text-sm text-rose-300 leading-relaxed">
+              Sua conta está restrita no momento e não pode acessar recursos administrativos.
+            </p>
+          ) : (
+            <p className="text-xs sm:text-sm text-[#A99EAD] leading-relaxed">
+              Sua conta ({user?.email || 'sem e-mail'}) possui papel{' '}
+              <strong className="font-mono text-[#F5F0F2]">{role}</strong> e não tem permissão para acessar esta área.
+            </p>
+          )}
         </div>
       </div>
+    );
+  }
 
-      {/* 1. CATALOG & WORKS */}
-      {activeTab === 'CATALOG' && canManageCatalog && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <form
-            onSubmit={handleSaveSeries}
-            className="lg:col-span-5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-4 h-fit"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-base font-bold flex items-center gap-2">
-                <Plus size={16} className="text-[var(--color-primary)]" />
-                {editingSeriesId ? 'Editar Obra' : 'Nova Obra no Catálogo'}
-              </h2>
-              {editingSeriesId && (
-                <button
-                  type="button"
-                  onClick={resetSeriesForm}
-                  className="text-xs text-[var(--color-text-muted)] hover:text-white cursor-pointer"
-                >
-                  Limpar
-                </button>
-              )}
-            </div>
+  const visibleModules = modules.filter((m) => m.visible);
+  const currentTab = visibleModules.some((m) => m.id === activeTab)
+    ? activeTab
+    : visibleModules[0]?.id || 'OVERVIEW';
 
-            <input
-              type="text"
-              required
-              maxLength={120}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Título da obra"
-              className="w-full text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]"
-            />
+  const renderSidebarContent = () => (
+    <div className="flex flex-col h-full gap-4">
+      <div className="px-3 pt-2 pb-3 border-b border-[#382641] space-y-1">
+        <div className="flex items-center gap-2">
+          <ShieldCheck size={16} className="text-[#F12D70]" />
+          <span className="font-display text-lg font-semibold tracking-wide text-[#F5F0F2]">
+            YOMI Admin
+          </span>
+        </div>
+        <p className="text-[11px] font-mono text-[#A99EAD] truncate" title={user?.email || ''}>
+          {user?.email}
+        </p>
+        <p className="text-[10px] font-mono uppercase tracking-wider text-[#F12D70]">
+          {isOwnerEmailMatch ? 'OWNER' : role}
+          {isOwnerClaim ? ' · CLAIM OK' : isOwnerEmailMatch ? ' · CLAIM PENDENTE' : ''}
+        </p>
+      </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <input
-                type="text"
-                required
-                maxLength={100}
-                value={author}
-                onChange={(e) => setAuthor(e.target.value)}
-                placeholder="Autor / Estúdio"
-                className="w-full text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]"
-              />
-              <input
-                type="text"
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                placeholder="Idioma (ex: pt-BR)"
-                className="w-full text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as SeriesStatus)}
-                className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]"
-              >
-                <option value="EM_LANCAMENTO">Em Lançamento</option>
-                <option value="FINALIZADO">Finalizado</option>
-                <option value="HIATO">Hiato</option>
-              </select>
-              <input
-                type="text"
-                value={genresInput}
-                onChange={(e) => setGenresInput(e.target.value)}
-                placeholder="Gêneros (Ação, Fantasia)"
-                className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]"
-              />
-            </div>
-
-            <textarea
-              rows={3}
-              required
-              maxLength={2000}
-              value={synopsis}
-              onChange={(e) => setSynopsis(e.target.value)}
-              placeholder="Sinopse editorial..."
-              className="w-full text-xs p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] resize-none"
-            />
-
-            <div className="space-y-2">
-              <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-xs cursor-pointer">
-                {uploadingCover ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} className="text-[var(--color-primary)]" />}
-                <span>{uploadingCover ? 'Enviando capa...' : 'Enviar Capa (Firebase Storage)'}</span>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={handleCoverUpload}
-                  className="hidden"
-                />
-              </label>
-              {coverUrl && (
-                <img src={coverUrl} alt="Prévia da capa" className="w-20 h-28 object-cover rounded-lg border border-[var(--color-border)]" />
-              )}
-            </div>
-
-            <label className="flex items-center gap-2 text-xs cursor-pointer">
-              <input
-                type="checkbox"
-                checked={published}
-                onChange={(e) => setPublished(e.target.checked)}
-                className="accent-[var(--color-primary)]"
-              />
-              <span>Publicada no catálogo público</span>
-            </label>
-
+      <nav className="flex-1 space-y-1 px-1" aria-label="Módulos administrativos">
+        {visibleModules.map((mod) => {
+          const active = currentTab === mod.id;
+          return (
             <button
-              type="submit"
-              disabled={savingSeries || uploadingCover}
-              className="w-full py-2.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
-            >
-              {savingSeries ? 'Salvando...' : editingSeriesId ? 'Atualizar Obra' : 'Salvar Obra'}
-            </button>
-          </form>
-
-          <div className="lg:col-span-7 space-y-3">
-            <h2 className="font-display text-base font-bold">Obras no Firestore ({seriesList.length})</h2>
-            {seriesList.length === 0 ? (
-              <div className="p-8 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] text-center text-xs text-[var(--color-text-muted)]">
-                Nenhuma obra cadastrada no Firestore ainda.
-              </div>
-            ) : (
-              seriesList.map((s) => (
-                <div
-                  key={s.id}
-                  className="p-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h3 className="font-display text-sm font-bold truncate">{s.title}</h3>
-                      <p className="text-xs text-[var(--color-text-muted)]">
-                        {s.author} · {s.chapters_count || 0} cap. · {s.published ? 'Publicada' : 'Rascunho'}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const chaps = await yomiFirestore.listChaptersBySeries(s.id, true);
-                          setSelectedSeriesChapters({ seriesId: s.id, chapters: chaps });
-                        }}
-                        className="px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] text-xs cursor-pointer"
-                      >
-                        Capítulos
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingSeriesId(s.id);
-                          setTitle(s.title);
-                          setAuthor(s.author);
-                          setSynopsis(s.synopsis);
-                          setGenresInput(s.genres.join(', '));
-                          setStatus(s.status);
-                          setLanguage(s.language);
-                          setCoverUrl(s.cover_url);
-                          setPublished(s.published);
-                        }}
-                        className="p-1.5 rounded-lg border border-[var(--color-border)] text-xs cursor-pointer"
-                        title="Editar"
-                      >
-                        <Edit3 size={13} />
-                      </button>
-                      {canManageUsers && (
-                        <DeleteButton
-                          label="Excluir"
-                          onConfirm={async () => {
-                            await yomiFirestore.deleteSeries(s.id);
-                            sogaStorage.removeSeriesLocal(s.id);
-                            await loadAllAdminData();
-                            toast.success('Obra removida.');
-                          }}
-                        />
-                      )}
-                    </div>
-                  </div>
-
-                  {selectedSeriesChapters?.seriesId === s.id && (
-                    <div className="pt-3 border-t border-[var(--color-border)] space-y-2">
-                      {selectedSeriesChapters.chapters.length === 0 ? (
-                        <p className="text-xs text-[var(--color-text-muted)]">Nenhum capítulo enviado ainda.</p>
-                      ) : (
-                        selectedSeriesChapters.chapters.map((c) => (
-                          <div key={c.id} className="flex items-center justify-between text-xs bg-[var(--color-background)] px-3 py-2 rounded-lg">
-                            <span>Cap. {c.number} — {c.title} ({c.pages_count} pág.)</span>
-                            {canManageUsers && (
-                              <DeleteButton
-                                label="Excluir"
-                                onConfirm={async () => {
-                                  await yomiFirestore.deleteChapter(c.id);
-                                  const refreshed = await yomiFirestore.listChaptersBySeries(s.id, true);
-                                  setSelectedSeriesChapters({ seriesId: s.id, chapters: refreshed });
-                                }}
-                              />
-                            )}
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* 2. REAL PDF UPLOAD */}
-      {activeTab === 'UPLOAD' && canManageCatalog && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <form
-            onSubmit={handleStartPdfUpload}
-            className="lg:col-span-5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-4 h-fit"
-          >
-            <h2 className="font-display text-base font-bold">Upload Real de Capítulo (PDF.js → Storage)</h2>
-            <select
-              required
-              value={uploadSeriesId}
-              onChange={(e) => setUploadSeriesId(e.target.value)}
-              className="w-full text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]"
-            >
-              <option value="">Selecione a obra...</option>
-              {seriesList.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title}
-                </option>
-              ))}
-            </select>
-
-            <div className="grid grid-cols-2 gap-3">
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                required
-                value={uploadChapterNum}
-                onChange={(e) => setUploadChapterNum(e.target.value)}
-                placeholder="Nº do Capítulo"
-                className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]"
-              />
-              <input
-                type="text"
-                value={uploadChapterTitle}
-                onChange={(e) => setUploadChapterTitle(e.target.value)}
-                placeholder="Título do capítulo"
-                className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]"
-              />
-            </div>
-
-            <label className="block p-4 rounded-xl border border-dashed border-[var(--color-border)] hover:border-[var(--color-primary)] bg-[var(--color-background)] text-center text-xs cursor-pointer">
-              <Upload size={20} className="mx-auto mb-1.5 text-[var(--color-primary)]" />
-              <span>{selectedPdfFile ? selectedPdfFile.name : 'Selecionar arquivo PDF do dispositivo (até 150 MB)'}</span>
-              <input
-                type="file"
-                accept="application/pdf,.pdf"
-                onChange={(e) => setSelectedPdfFile(e.target.files?.[0] || null)}
-                className="hidden"
-              />
-            </label>
-
-            <label className="flex items-center gap-2 text-xs cursor-pointer">
-              <input
-                type="checkbox"
-                checked={uploadPublished}
-                onChange={(e) => setUploadPublished(e.target.checked)}
-                className="accent-[var(--color-primary)]"
-              />
-              <span>Publicar capítulo imediatamente após processar</span>
-            </label>
-
-            <div className="flex gap-2">
-              <button
-                type="submit"
-                disabled={Boolean(abortControllerRef.current)}
-                className="flex-1 py-2.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
-              >
-                Extrair Páginas & Enviar
-              </button>
-              {abortControllerRef.current && (
-                <button
-                  type="button"
-                  onClick={() => abortControllerRef.current?.abort()}
-                  className="px-4 py-2.5 rounded-xl border border-rose-500/40 text-rose-300 text-xs font-semibold cursor-pointer"
-                >
-                  Cancelar
-                </button>
-              )}
-            </div>
-
-            {activeJob && (
-              <div className="p-3.5 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] space-y-2 text-xs">
-                <div className="flex items-center justify-between font-mono">
-                  <span>{activeJob.stage}</span>
-                  <span>
-                    {activeJob.processed_pages}/{activeJob.total_pages} pág.
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full bg-[var(--color-primary)] transition-all"
-                    style={{
-                      width: `${
-                        activeJob.total_pages > 0
-                          ? Math.round((activeJob.processed_pages / activeJob.total_pages) * 100)
-                          : 15
-                      }%`,
-                    }}
-                  />
-                </div>
-                {activeJob.error_message && (
-                  <p className="text-rose-400">{activeJob.error_message}</p>
-                )}
-              </div>
-            )}
-          </form>
-
-          <div className="lg:col-span-7 space-y-3">
-            <h2 className="font-display text-base font-bold">Histórico de Uploads ({uploadHistory.length})</h2>
-            {uploadHistory.length === 0 ? (
-              <div className="p-8 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] text-center text-xs text-[var(--color-text-muted)]">
-                Nenhum processamento de PDF registrado no Firestore ainda.
-              </div>
-            ) : (
-              uploadHistory.map((job) => (
-                <div key={job.id} className="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] flex items-center justify-between gap-3 text-xs">
-                  <div className="min-w-0">
-                    <div className="font-semibold truncate">{job.series_title} · Cap. {job.chapter_number}</div>
-                    <div className="text-[var(--color-text-muted)] truncate">{job.file_name}</div>
-                  </div>
-                  <span className="font-mono text-[var(--color-primary)] shrink-0">
-                    {job.stage} ({job.processed_pages}/{job.total_pages})
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* 3. MODERATION & SUGGESTIONS */}
-      {activeTab === 'MODERATION' && canModerate && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="space-y-3">
-            <h2 className="font-display text-base font-bold">Denúncias ({reports.length})</h2>
-            {reports.length === 0 ? (
-              <p className="text-xs text-[var(--color-text-muted)]">Nenhuma denúncia registrada.</p>
-            ) : (
-              reports.map((rep) => (
-                <div key={rep.id} className="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] space-y-2 text-xs">
-                  <div className="flex justify-between font-mono text-[11px]">
-                    <span>{rep.target_type} · @{rep.reporter_username}</span>
-                    <span className="text-[var(--color-primary)]">{rep.status}</span>
-                  </div>
-                  <p>{rep.reason}</p>
-                  {rep.status === 'OPEN' && (
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await yomiFirestore.resolveReport(rep.id, 'RESOLVED');
-                          await loadAllAdminData();
-                        }}
-                        className="px-3 py-1 rounded-lg bg-emerald-600 text-white inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Check size={12} /> Resolver
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await yomiFirestore.resolveReport(rep.id, 'DISMISSED');
-                          await loadAllAdminData();
-                        }}
-                        className="px-3 py-1 rounded-lg border border-[var(--color-border)] inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <XCircle size={12} /> Descartar
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="space-y-3">
-            <h2 className="font-display text-base font-bold">Sugestões da Comunidade ({suggestions.length})</h2>
-            {suggestions.map((sug) => (
-              <div key={sug.id} className="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] space-y-2 text-xs">
-                <div className="flex justify-between font-mono text-[11px]">
-                  <span>@{sug.username} · {sug.votes_count} votos</span>
-                  <span className="text-[var(--color-primary)]">{sug.status}</span>
-                </div>
-                <div className="font-bold">{sug.title}</div>
-                <input
-                  type="text"
-                  value={adminResponses[sug.id] ?? sug.admin_response ?? ''}
-                  onChange={(e) =>
-                    setAdminResponses((prev) => ({ ...prev, [sug.id]: e.target.value }))
-                  }
-                  placeholder="Resposta oficial..."
-                  className="w-full px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)]"
-                />
-                <div className="flex gap-2 flex-wrap">
-                  {(['EM_ANALISE', 'APROVADA', 'IMPLEMENTADA', 'RECUSADA'] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={async () => {
-                        await yomiFirestore.updateSuggestionAdmin(
-                          sug.id,
-                          st,
-                          adminResponses[sug.id] ?? sug.admin_response,
-                        );
-                        await loadAllAdminData();
-                        toast.success(`Sugestão marcada como ${st}.`);
-                      }}
-                      className="px-2.5 py-1 rounded-lg border border-[var(--color-border)] hover:border-[var(--color-primary)] cursor-pointer"
-                    >
-                      {st}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* 4. USERS */}
-      {activeTab === 'USERS' && canManageUsers && (
-        <div className="space-y-3">
-          <h2 className="font-display text-base font-bold">Contas Verificadas ({accounts.length})</h2>
-          <div className="overflow-x-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[var(--color-border)] text-[var(--color-text-muted)]">
-                <tr>
-                  <th className="p-3">Leitor</th>
-                  <th className="p-3">Contato</th>
-                  <th className="p-3">Papel</th>
-                  <th className="p-3">Atividade</th>
-                  <th className="p-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
-                {accounts.map((acc) => {
-                  const lockedOwner = isOwnerEmail(acc.email);
-                  return (
-                    <tr key={acc.uid}>
-                      <td className="p-3">
-                        <div className="font-semibold">{acc.full_name}</div>
-                        <div className="font-mono text-[11px] text-[var(--color-text-muted)]">@{acc.username}</div>
-                      </td>
-                      <td className="p-3">
-                        <div>{acc.email}</div>
-                        <div className="text-[11px] text-[var(--color-text-muted)]">{acc.phone}</div>
-                      </td>
-                      <td className="p-3 font-mono">{acc.role}</td>
-                      <td className="p-3 font-mono">
-                        {acc.chapters_read_count || 0} cap. · {acc.reading_time_minutes || 0}m
-                      </td>
-                      <td className="p-3">
-                        {lockedOwner ? (
-                          <span className="inline-flex items-center gap-1 text-amber-300 font-mono">
-                            <Crown size={12} /> OWNER
-                          </span>
-                        ) : (
-                          <select
-                            value={acc.status}
-                            onChange={async (e) => {
-                              await yomiFirestore.setUserAccountStatus(
-                                acc.uid,
-                                e.target.value as AccountStatus,
-                              );
-                              await loadAllAdminData();
-                              toast.success('Status da conta atualizado.');
-                            }}
-                            className="px-2 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)]"
-                          >
-                            <option value="ACTIVE">ACTIVE</option>
-                            <option value="SUSPENDED">SUSPENDED</option>
-                            <option value="BANNED">BANNED</option>
-                          </select>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* 5. STAFF & ROLES (OWNER ONLY) */}
-      {activeTab === 'STAFF' && canManageStaff && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-4">
-            <h2 className="font-display text-base font-bold">Convidar Membro por E-mail Google</h2>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                try {
-                  await yomiFirestore.inviteStaff(inviteEmail, inviteRole);
-                  setInviteEmail('');
-                  await loadAllAdminData();
-                  toast.success('Convite registrado no Firestore!');
-                } catch (err: unknown) {
-                  toast.error(err instanceof Error ? err.message : 'Erro ao convidar.');
-                }
+              key={mod.id}
+              type="button"
+              onClick={() => {
+                setActiveTab(mod.id);
+                setMobileNavOpen(false);
               }}
-              className="flex flex-col sm:flex-row gap-2"
+              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[#F12D70] text-white'
+                  : 'text-[#A99EAD] hover:text-[#F5F0F2] hover:bg-white/5'
+              }`}
             >
-              <input
-                type="email"
-                required
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="editor@gmail.com"
-                className="flex-1 text-xs px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]"
-              />
-              <select
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value as Exclude<StaffRole, 'OWNER'>)}
-                className="text-xs px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)]"
-              >
-                <option value="EDITOR">EDITOR</option>
-                <option value="MODERATOR">MODERATOR</option>
-                <option value="ADMIN">ADMIN</option>
-              </select>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-[var(--color-primary)] text-white text-xs font-semibold cursor-pointer"
-              >
-                Convidar
-              </button>
-            </form>
+              {mod.icon}
+              <span className="truncate">{mod.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
 
-            <div className="space-y-2 pt-2">
-              <h3 className="text-xs font-semibold text-[var(--color-text-muted)]">Convites Pendentes ({staffInvites.length})</h3>
-              {staffInvites.map((inv) => (
-                <div key={inv.email} className="p-3 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] flex items-center justify-between text-xs">
-                  <span>{inv.email} ({inv.role})</span>
-                  <DeleteButton
-                    label="Revogar"
-                    onConfirm={async () => {
-                      await yomiFirestore.revokeStaffInvite(inv.email);
-                      await loadAllAdminData();
-                    }}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
+  return (
+    <div className="pb-16">
+      {/* Mobile Sidebar Header */}
+      <div className="lg:hidden mb-4 flex items-center justify-between p-3 rounded-xl border border-[#382641] bg-[#21132F]">
+        <div className="flex items-center gap-2">
+          <ShieldCheck size={16} className="text-[#F12D70]" />
+          <span className="font-display text-lg font-semibold text-[#F5F0F2]">
+            {visibleModules.find((m) => m.id === currentTab)?.label || 'YOMI Admin'}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen((v) => !v)}
+          className="p-2 rounded-lg border border-[#382641] text-[#F5F0F2] cursor-pointer"
+          aria-label="Alternar menu administrativo"
+        >
+          {mobileNavOpen ? <X size={16} /> : <Menu size={16} />}
+        </button>
+      </div>
 
-          <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-3">
-            <h2 className="font-display text-base font-bold">Equipe Ativa ({staffRoles.length})</h2>
-            {staffRoles.map((sr) => (
-              <div key={sr.uid} className="p-3 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] flex items-center justify-between gap-2 text-xs">
-                <div>
-                  <div className="font-semibold">{sr.email}</div>
-                  <div className="font-mono text-[11px] text-[var(--color-text-muted)]">{sr.role}</div>
-                </div>
-                {isOwnerEmail(sr.email) ? (
-                  <span className="text-amber-300 font-mono text-[11px]">PROPRIETÁRIO IMUTÁVEL</span>
-                ) : (
-                  <select
-                    value={sr.role}
-                    onChange={async (e) => {
-                      await yomiFirestore.updateStaffRole(
-                        sr.uid,
-                        sr.email,
-                        e.target.value as StaffRole | 'READER',
-                      );
-                      await loadAllAdminData();
-                      toast.success('Papel atualizado.');
-                    }}
-                    className="px-2 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]"
-                  >
-                    <option value="ADMIN">ADMIN</option>
-                    <option value="MODERATOR">MODERATOR</option>
-                    <option value="EDITOR">EDITOR</option>
-                    <option value="READER">Revogar (READER)</option>
-                  </select>
-                )}
-              </div>
-            ))}
-          </div>
+      {mobileNavOpen && (
+        <div className="lg:hidden mb-4 p-3 rounded-xl border border-[#382641] bg-[#21132F]">
+          {renderSidebarContent()}
         </div>
       )}
 
-      {/* 6. SETTINGS & AUDIT */}
-      {activeTab === 'SETTINGS' && canManageUsers && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {appSettings && (
-            <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-3 text-xs">
-              <h2 className="font-display text-base font-bold">Flags da Plataforma</h2>
-              {[
-                { key: 'adSenseReady' as const, label: 'Habilitar espaços AdSense fora do leitor' },
-                { key: 'offline_downloads_enabled' as const, label: 'Permitir downloads offline (IndexedDB)' },
-                { key: 'comments_enabled' as const, label: 'Comentários habilitados na comunidade' },
-                { key: 'allow_new_registrations' as const, label: 'Permitir novos cadastros de leitores' },
-                { key: 'maintenance_mode' as const, label: 'Modo de manutenção' },
-              ].map((flag) => (
-                <label key={flag.key} className="flex items-center justify-between p-3 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] cursor-pointer">
-                  <span>{flag.label}</span>
-                  <input
-                    type="checkbox"
-                    checked={appSettings[flag.key]}
-                    onChange={async (e) => {
-                      const updated = await yomiFirestore.saveAppSettings({
-                        [flag.key]: e.target.checked,
-                      });
-                      setAppSettings(updated);
-                      toast.success('Configuração salva!');
-                    }}
-                    className="accent-[var(--color-primary)]"
-                  />
-                </label>
-              ))}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Desktop Persistent Sidebar */}
+        <aside className="hidden lg:block lg:col-span-3 xl:col-span-2 sticky top-24 rounded-xl border border-[#382641] bg-[#21132F] p-3">
+          {renderSidebarContent()}
+        </aside>
+
+        {/* Active Module Content */}
+        <div className="lg:col-span-9 xl:col-span-10 min-w-0 space-y-4">
+          {isOwnerEmailMatch && !isOwnerClaim && !isStaff && (
+            <div className="p-4 rounded-xl border border-amber-500/35 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs text-amber-100 leading-relaxed">
+                <strong className="text-amber-300">Painel aberto para {user?.email}.</strong>{' '}
+                Para gravar alterações exclusivas de OWNER no Firebase, aplique a Custom Claim{' '}
+                <code className="font-mono">owner: true</code> via{' '}
+                <code className="font-mono">scripts/set-owner-claim.mjs --apply</code> e revalide abaixo.
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleRefreshClaims()}
+                disabled={refreshingClaims}
+                className="px-3.5 py-2 rounded-lg bg-[#F12D70] hover:bg-[#d82462] text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw size={13} className={refreshingClaims ? 'animate-spin' : ''} />
+                Revalidar claims
+              </button>
             </div>
           )}
 
-          <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-3">
-            <h2 className="font-display text-base font-bold">Log de Auditoria ({auditLogs.length})</h2>
-            <div className="max-h-96 overflow-y-auto space-y-2">
-              {auditLogs.map((log) => (
-                <div key={log.id} className="p-3 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] text-xs space-y-1">
-                  <div className="flex justify-between font-mono text-[11px]">
-                    <span className="text-[var(--color-primary)]">{log.action}</span>
-                    <span className="text-[var(--color-text-muted)]">
-                      {new Date(log.created_at).toLocaleString('pt-BR')}
-                    </span>
-                  </div>
-                  <p>{log.details}</p>
-                </div>
-              ))}
+          {loadError && (
+            <div className="p-3 rounded-lg border border-rose-500/40 bg-rose-500/10 text-xs text-rose-200">
+              {loadError}
             </div>
-          </div>
+          )}
+
+          {currentTab === 'OVERVIEW' && (
+            <OverviewPanel
+              counts={counts}
+              seriesList={seriesList}
+              reports={reports}
+              uploads={uploadHistory}
+              auditLogs={auditLogs}
+              appSettings={appSettings}
+              isOwnerClaim={isOwnerClaim}
+              canManageUsers={canManageUsers}
+              onNavigate={setActiveTab}
+              onRefresh={() => void loadAllAdminData()}
+              refreshing={refreshing}
+            />
+          )}
+
+          {currentTab === 'CATALOG' && canManageCatalog && (
+            <CatalogPanel
+              seriesList={seriesList}
+              canDelete={canManageUsers}
+              onReload={loadAllAdminData}
+            />
+          )}
+
+          {currentTab === 'UPLOADS' && canManageCatalog && (
+            <UploadsPanel
+              seriesList={seriesList}
+              uploadHistory={uploadHistory}
+              onReload={loadAllAdminData}
+            />
+          )}
+
+          {currentTab === 'MODERATION' && canModerate && (
+            <ModerationPanel
+              reports={reports}
+              suggestions={suggestions}
+              onReload={loadAllAdminData}
+            />
+          )}
+
+          {currentTab === 'USERS' && canManageUsers && (
+            <UsersPanel accounts={accounts} onReload={loadAllAdminData} />
+          )}
+
+          {currentTab === 'STAFF' && canManageStaff && (
+            <StaffPanel
+              staffRoles={staffRoles}
+              staffInvites={staffInvites}
+              onReload={loadAllAdminData}
+            />
+          )}
+
+          {currentTab === 'COMMUNITY' && canModerate && (
+            <CommunityPanel comments={comments} onReload={loadAllAdminData} />
+          )}
+
+          {currentTab === 'SETTINGS' && canManageUsers && (
+            <SettingsPanel
+              appSettings={appSettings}
+              isOwner={canManageStaff}
+              onUpdated={(next) => setAppSettings(next)}
+            />
+          )}
+
+          {currentTab === 'AUDIT' && canManageUsers && <AuditPanel logs={auditLogs} />}
+
+          {currentTab === 'HEALTH' && (
+            <HealthPanel
+              snapshot={healthSnapshot}
+              loading={healthLoading}
+              onRunChecks={() => void runHealthDiagnostics()}
+              onRefreshClaims={() => void handleRefreshClaims()}
+              refreshingClaims={refreshingClaims}
+            />
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 };

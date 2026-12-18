@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Compass,
   BookMarked,
-  Sparkles,
-  Lightbulb,
   User,
   Shield,
   Search,
@@ -41,6 +39,8 @@ type RouteState =
   | { view: 'READER'; seriesId: string; chapterId: string; initialPage?: number };
 
 function parseHashRoute(): RouteState {
+  const path = window.location.pathname.replace(/\/+$/, '');
+  if (path === '/admin') return { view: 'ADMIN' };
   const hash = window.location.hash.replace(/^#\/?/, '');
   if (hash === 'explore') return { view: 'EXPLORE' };
   if (hash === 'library') return { view: 'LIBRARY' };
@@ -55,7 +55,7 @@ function parseHashRoute(): RouteState {
 }
 
 const YomiShell: React.FC = () => {
-  const { profile, isVisitor, isStaff, needsRegistration } = useAuth();
+  const { profile, isVisitor, isStaff, isOwnerEmailMatch, needsRegistration } = useAuth();
   const [route, setRoute] = useState<RouteState>(() => parseHashRoute());
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
@@ -72,7 +72,7 @@ const YomiShell: React.FC = () => {
 
   useEffect(() => {
     if (needsRegistration) {
-      setAuthNotice('Conclua seu cadastro YOMI escolhendo um @apelido único e telefone.');
+      setAuthNotice('Conclua seu cadastro YOMI escolhendo seu @apelido público único.');
       setAuthModalOpen(true);
     }
   }, [needsRegistration]);
@@ -168,51 +168,63 @@ const YomiShell: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--color-background)] text-[var(--color-text)]">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-30 border-b border-[var(--color-border)] bg-[#100B18]/90 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+      {/* Top Navbar (72px, official YOMI identity) */}
+      <header className="sticky top-0 z-30 border-b border-[var(--color-border)] bg-[#100B18]/95 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between gap-6">
           <button
             type="button"
             onClick={() => navigate({ view: 'HOME' })}
-            className="flex items-center gap-2.5 cursor-pointer shrink-0"
+            aria-label="YOMI — Ir para a página inicial"
+            className="flex items-center cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] rounded-lg"
           >
-            <img src="/icon.svg" alt="YOMI" className="w-8 h-8 rounded-lg" />
-            <span className="font-display text-lg font-extrabold tracking-widest text-white">
-              YOMI
-            </span>
+            <img
+              src="/assets/brand/logo/yomi-logo-horizontal.svg"
+              alt="YOMI"
+              className="hidden md:block h-9 w-auto select-none"
+            />
+            <img
+              src="/assets/brand/symbol/yomi-symbol.svg"
+              alt="YOMI"
+              className="md:hidden w-10 h-10 rounded-lg select-none"
+            />
           </button>
 
-          <nav className="hidden md:flex items-center gap-1 text-xs font-medium">
+          <nav
+            aria-label="Navegação principal"
+            className="hidden md:flex items-center gap-7 text-sm font-medium"
+          >
             {[
-              { id: 'HOME', label: 'Início', icon: <Home size={14} />, route: { view: 'HOME' as const } },
-              { id: 'EXPLORE', label: 'Explorar', icon: <Compass size={14} />, route: { view: 'EXPLORE' as const } },
-              { id: 'LIBRARY', label: 'Biblioteca', icon: <BookMarked size={14} />, route: { view: 'LIBRARY' as const } },
-              { id: 'RECOMMENDATIONS', label: 'Afinidade', icon: <Sparkles size={14} />, route: { view: 'RECOMMENDATIONS' as const } },
-              { id: 'SUGGESTIONS', label: 'Sugestões', icon: <Lightbulb size={14} />, route: { view: 'SUGGESTIONS' as const } },
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => navigate(item.route)}
-                className={`px-3 py-2 rounded-xl inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  route.view === item.id
-                    ? 'text-[var(--color-primary)] font-semibold bg-white/5'
-                    : 'text-[var(--color-text-muted)] hover:text-white'
-                }`}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-              </button>
-            ))}
+              { id: 'HOME', label: 'Início', route: { view: 'HOME' as const } },
+              { id: 'EXPLORE', label: 'Explorar', route: { view: 'EXPLORE' as const } },
+              { id: 'GENRES', label: 'Gêneros', route: { view: 'EXPLORE' as const } },
+              { id: 'LIBRARY', label: 'Minha biblioteca', route: { view: 'LIBRARY' as const } },
+            ].map((item) => {
+              const isActive =
+                item.id === 'GENRES' ? false : route.view === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigate(item.route)}
+                  className={`relative py-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    isActive
+                      ? 'text-[#F5F0F2] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-[#F12D70]'
+                      : 'text-[var(--color-text-muted)] hover:text-[#F5F0F2]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
 
-            {isStaff && (
+            {(isStaff || isOwnerEmailMatch) && (
               <button
                 type="button"
                 onClick={() => navigate({ view: 'ADMIN' })}
-                className={`px-3 py-2 rounded-xl inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`relative py-2 whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                   route.view === 'ADMIN'
-                    ? 'text-[var(--color-primary)] font-semibold bg-white/5'
-                    : 'text-amber-300 hover:bg-white/5'
+                    ? 'text-[#F5F0F2] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-[#F12D70]'
+                    : 'text-[#C6B8CA] hover:text-[#F5F0F2]'
                 }`}
               >
                 <Shield size={14} />
@@ -284,6 +296,7 @@ const YomiShell: React.FC = () => {
             onSelectSeries={(seriesId) => navigate({ view: 'SERIES', seriesId })}
             onOpenReader={handleOpenReader}
             onNavigateExplore={() => navigate({ view: 'EXPLORE' })}
+            onNavigateLibrary={() => navigate({ view: 'LIBRARY' })}
             onNavigateRecommendations={() => navigate({ view: 'RECOMMENDATIONS' })}
             onNavigateProfile={() => navigate({ view: 'PROFILE' })}
             onOpenAuthModal={openAuth}
@@ -364,7 +377,7 @@ const YomiShell: React.FC = () => {
           <User size={18} />
           <span>Perfil</span>
         </button>
-        {isStaff && (
+        {(isStaff || isOwnerEmailMatch) && (
           <button
             type="button"
             onClick={() => navigate({ view: 'ADMIN' })}
@@ -376,9 +389,69 @@ const YomiShell: React.FC = () => {
         )}
       </nav>
 
-      {/* Quiet Editorial Footer */}
-      <footer className="border-t border-[var(--color-border)] py-6 px-4 text-center text-xs text-[var(--color-text-muted)]">
-        <span>YOMI · LEIA · DESCUBRA · EXPLORE</span>
+      {/* Official Institutional Footer */}
+      <footer className="border-t border-[var(--color-border)] bg-[#100B18] py-8 px-4 sm:px-6 mt-8">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-5">
+          <div className="flex items-center gap-3.5">
+            <img
+              src="/assets/brand/symbol/yomi-symbol.svg"
+              alt="YOMI"
+              className="w-10 h-10 rounded-lg shrink-0"
+            />
+            <div className="space-y-1">
+              <img
+                src="/assets/brand/logo/yomi-wordmark.svg"
+                alt="YOMI"
+                className="h-5 w-auto"
+              />
+              <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#C6B8CA] pl-[3px]">
+                LEIA <span className="text-[#F12D70]">·</span> DESCUBRA{' '}
+                <span className="text-[#F12D70]">·</span> EXPLORE
+              </p>
+            </div>
+          </div>
+
+          <nav
+            aria-label="Links do rodapé"
+            className="flex flex-wrap items-center justify-center gap-5 text-xs text-[var(--color-text-muted)]"
+          >
+            <button
+              type="button"
+              onClick={() => navigate({ view: 'HOME' })}
+              className="hover:text-[#F5F0F2] transition-colors cursor-pointer"
+            >
+              Início
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate({ view: 'EXPLORE' })}
+              className="hover:text-[#F5F0F2] transition-colors cursor-pointer"
+            >
+              Explorar
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate({ view: 'LIBRARY' })}
+              className="hover:text-[#F5F0F2] transition-colors cursor-pointer"
+            >
+              Minha biblioteca
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate({ view: 'RECOMMENDATIONS' })}
+              className="hover:text-[#F5F0F2] transition-colors cursor-pointer"
+            >
+              Afinidade
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate({ view: 'SUGGESTIONS' })}
+              className="hover:text-[#F5F0F2] transition-colors cursor-pointer"
+            >
+              Sugestões
+            </button>
+          </nav>
+        </div>
       </footer>
 
       {/* Command Palette */}
@@ -404,7 +477,7 @@ const YomiShell: React.FC = () => {
               </button>
             </div>
             <div className="max-h-72 overflow-y-auto p-2 space-y-1 text-xs">
-              {isStaff && (
+              {(isStaff || isOwnerEmailMatch) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -414,7 +487,7 @@ const YomiShell: React.FC = () => {
                   className="w-full text-left px-3 py-2 rounded-xl hover:bg-white/5 flex items-center justify-between text-amber-300 cursor-pointer"
                 >
                   <span>Abrir Painel Editorial (#admin)</span>
-                  <span className="font-mono text-[10px]">STAFF</span>
+                  <span className="font-mono text-[10px]">{isStaff ? 'STAFF' : 'ADMIN'}</span>
                 </button>
               )}
               {cmdMatches.slice(0, 8).map((s) => (

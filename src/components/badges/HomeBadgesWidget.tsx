@@ -23,11 +23,11 @@ export const HomeBadgesWidget: React.FC<HomeBadgesWidgetProps> = ({
           <Award size={22} />
         </div>
         <div>
-          <h3 className="font-display text-base font-bold">Marcas & Conquistas YOMI</h3>
-          <p className="text-xs text-[var(--color-text-muted)]">
+          <h3 className="text-base font-semibold">Marcas & Conquistas YOMI</h3>
+          <p className="text-xs text-[var(--color-text-muted)] tabular-nums">
             {isVisitor
-              ? 'Entre com sua conta Google para acompanhar suas 19 conquistas de leitura.'
-              : `${unlocked} de ${badges.length || 19} conquistas desbloqueadas na sua jornada.`}
+              ? `Entre com sua conta Google para acompanhar ${badges.length || 25} conquistas de leitura e gêneros.`
+              : `${unlocked} de ${badges.length} conquistas desbloqueadas na sua jornada.`}
           </p>
         </div>
       </div>

@@ -24,9 +24,11 @@ export interface UserAccount {
   email: string;
   phone: string;
   avatar_url: string;
+  banner_url?: string;
   bio: string;
   role: UserRole;
   status: AccountStatus;
+  status_reason?: string;
   reading_time_minutes: number;
   chapters_read_count: number;
   created_at: string;
@@ -150,8 +152,10 @@ export interface CommentItem {
   content: string;
   is_spoiler: boolean;
   status: 'VISIBLE' | 'HIDDEN' | 'DELETED';
+  moderation_note?: string;
   likes_count: number;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface ReportItem {
@@ -163,6 +167,7 @@ export interface ReportItem {
   series_id?: string;
   reason: string;
   status: 'OPEN' | 'RESOLVED' | 'DISMISSED';
+  resolution_note?: string;
   resolved_by?: string;
   created_at: string;
   updated_at?: string;
@@ -208,6 +213,7 @@ export interface AuditLogItem {
   action: string;
   target_type: string;
   target_id: string;
+  result?: 'SUCCESS' | 'FAILURE';
   details: string;
   created_at: string;
 }
@@ -219,6 +225,7 @@ export interface AppSettings {
   adSenseReady: boolean;
   offline_downloads_enabled: boolean;
   comments_enabled: boolean;
+  institutional_notice?: string;
   updated_at: string;
   updated_by?: string;
 }
@@ -228,6 +235,9 @@ export interface StaffInvite {
   role: Exclude<StaffRole, 'OWNER'>;
   invited_by: string;
   created_at: string;
+  expires_at?: string;
+  expires_at_ms?: number;
+  revoked?: boolean;
 }
 
 export interface StaffRoleRecord {
@@ -236,6 +246,25 @@ export interface StaffRoleRecord {
   role: StaffRole;
   assigned_by: string;
   updated_at: string;
+}
+
+export interface SystemHealthCheck {
+  id: string;
+  label: string;
+  status: 'OK' | 'WARN' | 'ERROR';
+  detail: string;
+  latencyMs?: number;
+}
+
+export interface SystemHealthSnapshot {
+  checkedAt: string;
+  appVersion: string;
+  projectId: string;
+  databaseId: string;
+  storageBucket: string;
+  checks: SystemHealthCheck[];
+  recentUploadFailures: number;
+  openReports: number;
 }
 
 export interface NotificationItem {

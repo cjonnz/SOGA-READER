@@ -1,8 +1,12 @@
-node_modules/
-build/
-dist/
-coverage/
+node_modules
+dist
 .DS_Store
 *.log
-.env*
-!.env.example
+
+# Environment & secrets (NEVER commit service account keys)
+.env
+.env.local
+.env.*.local
+*firebase-adminsdk*.json
+service-account*.json
+.firebase

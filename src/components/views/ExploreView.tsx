@@ -20,6 +20,27 @@ interface ExploreViewProps {
 
 const RECENT_SEARCHES_KEY = 'yomi_recent_searches';
 
+function getSeriesYear(series: Series): number | null {
+  const source = series.created_at || series.updated_at;
+  if (!source) return null;
+  const parsed = new Date(source);
+  const year = parsed.getFullYear();
+  return Number.isFinite(year) && year >= 1900 && year <= 2100 ? year : null;
+}
+
+function getStatusLabel(status: SeriesStatus): string {
+  if (status === 'FINALIZADO') return 'Concluído';
+  if (status === 'HIATO') return 'Hiato';
+  return 'Em andamento';
+}
+
+const STATUS_OPTIONS: { value: string; label: string }[] = [
+  { value: 'ALL', label: 'Todos' },
+  { value: 'EM_LANCAMENTO', label: 'Em andamento' },
+  { value: 'FINALIZADO', label: 'Concluído' },
+  { value: 'HIATO', label: 'Hiato' },
+];
+
 export const ExploreView: React.FC<ExploreViewProps> = ({
   onSelectSeries,
   adSenseReady = false,
@@ -29,6 +50,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
+  const [selectedYear, setSelectedYear] = useState<string>('ALL');
   const [selectedAuthor, setSelectedAuthor] = useState<string>('ALL');
   const [selectedLanguage, setSelectedLanguage] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'RECENT' | 'RATING' | 'VIEWS' | 'TITLE'>('RECENT');
@@ -76,6 +98,28 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [publishedList]);
 
+  const availableYears = useMemo(() => {
+    const set = new Set<number>();
+    publishedList.forEach((s) => {
+      const year = getSeriesYear(s);
+      if (year !== null) set.add(year);
+    });
+    return Array.from(set).sort((a, b) => b - a);
+  }, [publishedList]);
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = {
+      ALL: publishedList.length,
+      EM_LANCAMENTO: 0,
+      FINALIZADO: 0,
+      HIATO: 0,
+    };
+    publishedList.forEach((s) => {
+      counts[s.status] = (counts[s.status] || 0) + 1;
+    });
+    return counts;
+  }, [publishedList]);
+
   const handleSaveRecentSearch = (term: string) => {
     const clean = term.trim();
     if (!clean) return;
@@ -102,6 +146,10 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
         }
         if (selectedGenre !== 'ALL' && !s.genres.includes(selectedGenre)) return false;
         if (selectedStatus !== 'ALL' && s.status !== (selectedStatus as SeriesStatus)) return false;
+        if (selectedYear !== 'ALL') {
+          const year = getSeriesYear(s);
+          if (year === null || String(year) !== selectedYear) return false;
+        }
         if (selectedAuthor !== 'ALL' && s.author !== selectedAuthor) return false;
         if (selectedLanguage !== 'ALL' && s.language !== selectedLanguage) return false;
         return true;
@@ -117,6 +165,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
     searchQuery,
     selectedGenre,
     selectedStatus,
+    selectedYear,
     selectedAuthor,
     selectedLanguage,
     sortBy,
@@ -126,18 +175,29 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
     setSearchQuery('');
     setSelectedGenre('ALL');
     setSelectedStatus('ALL');
+    setSelectedYear('ALL');
     setSelectedAuthor('ALL');
     setSelectedLanguage('ALL');
     setSortBy('RECENT');
   };
 
+  const hasActiveFilters =
+    Boolean(searchQuery) ||
+    selectedGenre !== 'ALL' ||
+    selectedStatus !== 'ALL' ||
+    selectedYear !== 'ALL' ||
+    selectedAuthor !== 'ALL' ||
+    selectedLanguage !== 'ALL';
+
   return (
     <div className="space-y-6 pb-16">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold">Explorar Catálogo</h1>
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold uppercase tracking-[0.08em] text-[#F5F0F2]">
+            EXPLORAR
+          </h1>
           <p className="text-xs sm:text-sm text-[var(--color-text-muted)]">
-            Filtre por gênero, status de publicação, autor e idioma diretamente do Firestore
+            Filtre por gênero, status de publicação, ano, autor e idioma
           </p>
         </div>
 
@@ -199,12 +259,51 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-1">
+        {/* Publication Status Segmented Control */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-0.5">
+          <span className="text-xs font-medium text-[var(--color-text-muted)] shrink-0">
+            Status de publicação:
+          </span>
+          <div
+            role="group"
+            aria-label="Filtrar por status de publicação"
+            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] w-fit"
+          >
+            {STATUS_OPTIONS.map((opt) => {
+              const active = selectedStatus === opt.value;
+              const count = statusCounts[opt.value] || 0;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedStatus(opt.value)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[var(--color-primary)] text-white font-semibold'
+                      : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                  }`}
+                >
+                  {opt.label}
+                  <span
+                    className={`ml-1.5 font-mono text-[10px] tabular-nums ${
+                      active ? 'text-white/85' : 'text-[var(--color-text-muted)]/80'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <select
             aria-label="Filtrar por gênero"
             value={selectedGenre}
             onChange={(e) => setSelectedGenre(e.target.value)}
-            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
+            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)]"
           >
             <option value="ALL">Todos os Gêneros</option>
             {availableGenres.map((g) => (
@@ -215,22 +314,24 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           </select>
 
           <select
-            aria-label="Filtrar por status"
-            value={selectedStatus}
-            onChange={(e) => setSelectedStatus(e.target.value)}
-            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
+            aria-label="Filtrar por ano"
+            value={selectedYear}
+            onChange={(e) => setSelectedYear(e.target.value)}
+            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)] tabular-nums"
           >
-            <option value="ALL">Todos os Status</option>
-            <option value="EM_LANCAMENTO">Em Lançamento</option>
-            <option value="FINALIZADO">Finalizado</option>
-            <option value="HIATO">Hiato</option>
+            <option value="ALL">Todos os Anos</option>
+            {availableYears.map((year) => (
+              <option key={year} value={String(year)}>
+                {year}
+              </option>
+            ))}
           </select>
 
           <select
             aria-label="Filtrar por autor"
             value={selectedAuthor}
             onChange={(e) => setSelectedAuthor(e.target.value)}
-            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
+            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)]"
           >
             <option value="ALL">Todos os Autores</option>
             {availableAuthors.map((a) => (
@@ -244,7 +345,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             aria-label="Filtrar por idioma"
             value={selectedLanguage}
             onChange={(e) => setSelectedLanguage(e.target.value)}
-            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
+            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)]"
           >
             <option value="ALL">Todos os Idiomas</option>
             {availableLanguages.map((lang) => (
@@ -258,7 +359,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             aria-label="Ordenar por"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
+            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)]"
           >
             <option value="RECENT">Mais Recentes</option>
             <option value="RATING">Melhor Avaliados</option>
@@ -268,15 +369,11 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
         </div>
 
         <div className="flex items-center justify-between text-xs text-[var(--color-text-muted)]">
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 tabular-nums">
             <SlidersHorizontal size={13} />
             {filtered.length} resultado(s) encontrado(s)
           </span>
-          {(searchQuery ||
-            selectedGenre !== 'ALL' ||
-            selectedStatus !== 'ALL' ||
-            selectedAuthor !== 'ALL' ||
-            selectedLanguage !== 'ALL') && (
+          {hasActiveFilters && (
             <button
               type="button"
               onClick={resetFilters}
@@ -324,10 +421,11 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                 <h3 className="font-display text-sm font-bold truncate group-hover:text-[var(--color-primary)]">
                   {s.title}
                 </h3>
-                <p className="text-[11px] text-[var(--color-text-muted)] truncate">
-                  {s.author} · {s.status === 'FINALIZADO' ? 'Finalizado' : s.status === 'HIATO' ? 'Hiato' : 'Em lançamento'}
+                <p className="text-[11px] text-[var(--color-text-muted)] truncate tabular-nums">
+                  {s.author} · {getStatusLabel(s.status)}
+                  {getSeriesYear(s) !== null ? ` · ${getSeriesYear(s)}` : ''}
                 </p>
-                <div className="flex items-center justify-between pt-1 text-[11px] font-mono text-[var(--color-text-muted)]">
+                <div className="flex items-center justify-between pt-1 text-[11px] font-mono tabular-nums text-[var(--color-text-muted)]">
                   <span className="inline-flex items-center gap-1">
                     <Star size={11} className="text-amber-400 fill-amber-400" />
                     {s.rating_avg ? s.rating_avg.toFixed(1) : '—'}
@@ -366,8 +464,10 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                     ★ {s.rating_avg ? s.rating_avg.toFixed(1) : '—'}
                   </span>
                 </div>
-                <p className="text-xs text-[var(--color-text-muted)]">
-                  {s.author} · {s.language} · {s.genres.join(', ') || 'Sem gênero'}
+                <p className="text-xs text-[var(--color-text-muted)] tabular-nums">
+                  {s.author} · {getStatusLabel(s.status)}
+                  {getSeriesYear(s) !== null ? ` · ${getSeriesYear(s)}` : ''} · {s.language} ·{' '}
+                  {s.genres.join(', ') || 'Sem gênero'}
                 </p>
                 <p className="text-xs text-[var(--color-text-muted)] line-clamp-2 leading-relaxed">
                   {s.synopsis}

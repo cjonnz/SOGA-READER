@@ -1,17 +1,55 @@
 import { initializeApp } from 'firebase/app';
+import { Analytics, getAnalytics, isSupported as isAnalyticsSupported } from 'firebase/analytics';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-import firebaseConfig from '../../firebase-applet-config.json';
+import defaultConfig from '../../firebase-applet-config.json';
 
-export const OWNER_EMAIL = 'john.joaoneves@gmail.com';
+export const OWNER_EMAIL = 'jonjoaoneves@gmail.com';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const firebaseConfig = {
+  apiKey: defaultConfig.apiKey,
+  authDomain: defaultConfig.authDomain,
+  projectId: defaultConfig.projectId,
+  storageBucket: defaultConfig.storageBucket,
+  messagingSenderId: defaultConfig.messagingSenderId,
+  appId: defaultConfig.appId,
+  measurementId: defaultConfig.measurementId,
+};
+
+const databaseId = (defaultConfig.firestoreDatabaseId || '(default)').trim();
+
+export const APP_METADATA = {
+  name: 'YOMI',
+  version: '2.0.0',
+  projectId: firebaseConfig.projectId,
+  firestoreDatabaseId: databaseId,
+  storageBucket: firebaseConfig.storageBucket,
+  measurementId: firebaseConfig.measurementId,
+} as const;
+
+export const app = initializeApp(firebaseConfig);
+export const db =
+  databaseId && databaseId !== '(default)' ? getFirestore(app, databaseId) : getFirestore(app);
 export const auth = getAuth(app);
 export const storage = getStorage(app);
+
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+// Safe browser-only Analytics initialization (never crashes in SSR, ad-blockers, or headless envs)
+export let analytics: Analytics | null = null;
+if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
+  void isAnalyticsSupported()
+    .then((supported) => {
+      if (supported) {
+        analytics = getAnalytics(app);
+      }
+    })
+    .catch(() => {
+      analytics = null;
+    });
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -70,10 +108,10 @@ export async function testConnection(): Promise<void> {
   if (connectionTested) return;
   connectionTested = true;
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await getDocFromServer(doc(db, 'appSettings', 'platform'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Firebase client is offline. Verify firebase-applet-config.json.');
+      console.error('Firebase client is offline. Verifique firebase-applet-config.json.');
     }
   }
 }

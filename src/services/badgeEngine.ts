@@ -1,9 +1,44 @@
-import { Badge, SOGA_BADGES, UserBadgeProgress } from '../data/badges';
+import { Badge, YOMI_BADGES, UserBadgeProgress } from '../data/badges';
 import { sogaStorage } from './storage';
 
 const PINNED_KEY_PREFIX = 'yomi_pinned_badges_';
+const UNLOCKED_KEY_PREFIX = 'yomi_unlocked_badges_';
+
+function readUnlockedMap(userId: string): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(`${UNLOCKED_KEY_PREFIX}${userId}`);
+    if (!raw) return {};
+    return JSON.parse(raw) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+function writeUnlockedMap(userId: string, map: Record<string, string>): void {
+  try {
+    localStorage.setItem(`${UNLOCKED_KEY_PREFIX}${userId}`, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export const BadgeEngine = {
+  getExploredGenres(userId: string): string[] {
+    const progresses = sogaStorage.getReadingProgress(undefined, userId);
+    const seriesList = sogaStorage.getSeries();
+    const seriesMap = new Map(seriesList.map((s) => [s.id, s]));
+    const genres = new Set<string>();
+
+    progresses.forEach((p) => {
+      const series = seriesMap.get(p.series_id);
+      series?.genres?.forEach((g) => {
+        if (g.trim()) genres.add(g.trim());
+      });
+    });
+
+    return Array.from(genres).sort((a, b) => a.localeCompare(b));
+  },
+
   async getUserBadges(userId: string): Promise<{ badge: Badge; progress: UserBadgeProgress }[]> {
     const progresses = sogaStorage.getReadingProgress(undefined, userId);
     const completedCount = progresses.filter((p) => p.completed).length;
@@ -13,7 +48,10 @@ export const BadgeEngine = {
     const favCount = sogaStorage.getFavorites().length;
     const offlineCount = sogaStorage.getOfflineChapters().length;
     const stats = sogaStorage.getReaderDetailedStats(userId);
-    const minutes = stats.total_minutes;
+    const dailyMinutesMap = sogaStorage.getDailyReadingMinutes(userId);
+    const dailySumMinutes = Object.values(dailyMinutesMap).reduce((sum, m) => sum + m, 0);
+    const minutes = Math.max(stats.total_minutes, dailySumMinutes);
+    const exploredGenresCount = this.getExploredGenres(userId).length;
 
     let pinned: string[] = [];
     try {
@@ -23,8 +61,12 @@ export const BadgeEngine = {
       pinned = [];
     }
 
+    const unlockedMap = readUnlockedMap(userId);
+    let dirty = false;
+
     const hour = new Date().getHours();
-    const isNightOwl = progresses.length > 0 && (hour >= 0 && hour < 5);
+    const isNightOwl =
+      Boolean(unlockedMap.night_owl) || (progresses.length > 0 && hour >= 0 && hour < 5);
 
     const metricMap: Record<string, number> = {
       first_page: progresses.length > 0 ? 1 : 0,
@@ -32,8 +74,15 @@ export const BadgeEngine = {
       marathon_25: completedCount,
       marathon_100: completedCount,
       time_15m: minutes,
+      time_30m: minutes,
       time_2h: minutes,
+      time_5h: minutes,
       time_10h: minutes,
+      time_24h: minutes,
+      genres_2: exploredGenresCount,
+      explorer_genres: exploredGenresCount,
+      genres_5: exploredGenresCount,
+      genres_8: exploredGenresCount,
       note_taker: notesCount,
       archivist: bookmarksCount,
       curator: collectionsCount,
@@ -43,25 +92,39 @@ export const BadgeEngine = {
       guild_leader: 0,
       offline_traveler: offlineCount,
       collector_fav: favCount,
-      explorer_genres: stats.favorite_genre !== 'Nenhum' ? 1 : 0,
       night_owl: isNightOwl ? 1 : 0,
       founder_mark: userId ? 1 : 0,
     };
 
-    return SOGA_BADGES.map((badge) => {
+    const nowIso = new Date().toISOString();
+
+    const results = YOMI_BADGES.map((badge) => {
       const current = metricMap[badge.id] ?? 0;
-      const unlocked = current >= badge.target;
+      const alreadyUnlockedAt = unlockedMap[badge.id];
+      const unlocked = Boolean(alreadyUnlockedAt) || current >= badge.target;
+
+      if (unlocked && !alreadyUnlockedAt) {
+        unlockedMap[badge.id] = nowIso;
+        dirty = true;
+      }
+
       return {
         badge,
         progress: {
           badgeId: badge.id,
-          current: Math.min(current, badge.target),
+          current: Math.min(unlocked ? Math.max(current, badge.target) : current, badge.target),
           unlocked,
-          unlockedAt: unlocked ? new Date().toISOString() : undefined,
+          unlockedAt: unlocked ? unlockedMap[badge.id] : undefined,
           isPinned: unlocked && pinned.includes(badge.id),
         },
       };
     });
+
+    if (dirty) {
+      writeUnlockedMap(userId, unlockedMap);
+    }
+
+    return results;
   },
 
   async getPinnedBadges(userId: string): Promise<Badge[]> {

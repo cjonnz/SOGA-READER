@@ -10,33 +10,47 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+      manifestFilename: 'manifest.webmanifest',
+      includeAssets: [
+        'assets/brand/favicon/favicon.svg',
+        'assets/brand/favicon/favicon.ico',
+        'assets/brand/favicon/favicon-16x16.png',
+        'assets/brand/favicon/favicon-32x32.png',
+        'assets/brand/favicon/apple-touch-icon.png',
+        'assets/brand/logo/yomi-logo.svg',
+        'assets/brand/logo/yomi-logo-horizontal.svg',
+        'assets/brand/logo/yomi-wordmark.svg',
+        'assets/brand/symbol/yomi-symbol.svg',
+        'assets/brand/symbol/yomi-symbol.png',
+      ],
       manifest: {
         id: '/',
-        name: 'YOMI — Leitura Digital',
+        name: 'YOMI — Biblioteca Digital de Mangás',
         short_name: 'YOMI',
-        description: 'LEIA · DESCUBRA · EXPLORE — Plataforma editorial de quadrinhos e mangás digitais.',
+        description:
+          'LEIA · DESCUBRA · EXPLORE — Uma biblioteca para descobrir histórias, acompanhar capítulos e explorar novos universos.',
         theme_color: '#100B18',
         background_color: '#100B18',
         display: 'standalone',
+        orientation: 'portrait-primary',
         start_url: '/',
         scope: '/',
         lang: 'pt-BR',
         icons: [
           {
-            src: '/pwa-192x192.png',
+            src: '/assets/brand/icons/yomi-icon-192.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/pwa-512x512.png',
+            src: '/assets/brand/icons/yomi-icon-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/pwa-maskable-512x512.png',
+            src: '/assets/brand/icons/yomi-icon-maskable-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
@@ -45,7 +59,7 @@ export default defineConfig({
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

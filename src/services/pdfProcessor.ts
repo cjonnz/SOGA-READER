@@ -135,6 +135,12 @@ export async function processAndUploadChapterPdf(params: {
       await emitProgress({ processed_pages: pageNum });
     }
 
+    if (pages.length !== totalPages || pages.length === 0) {
+      throw new Error(
+        `Processamento incompleto (${pages.length}/${totalPages} páginas). O capítulo não foi publicado para evitar conteúdo parcial.`,
+      );
+    }
+
     const chapter: Chapter = {
       id: chapterId,
       series_id: series.id,
@@ -162,6 +168,7 @@ export async function processAndUploadChapterPdf(params: {
       action: 'CHAPTER_PDF_UPLOAD',
       targetType: 'CHAPTER',
       targetId: chapterId,
+      result: 'SUCCESS',
       details: `${series.title} Cap. ${chapterNumber} (${pages.length} páginas) processado via PDF.js`,
     });
 
@@ -181,6 +188,13 @@ export async function processAndUploadChapterPdf(params: {
       },
       true,
     );
+    await yomiFirestore.appendAuditLog({
+      action: cancelled ? 'CHAPTER_PDF_CANCELLED' : 'CHAPTER_PDF_FAILED',
+      targetType: 'CHAPTER',
+      targetId: chapterId,
+      result: 'FAILURE',
+      details: `${series.title} Cap. ${chapterNumber} (${file.name}): ${message}`,
+    });
     throw new Error(message);
   }
 }

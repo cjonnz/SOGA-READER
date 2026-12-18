@@ -7,12 +7,17 @@
   --color-purple: #7526C7;
   --color-primary: #F12D70;
   --color-primary-hover: #D81B5E;
+  --color-red: #F12D70;
   --color-text: #F5F0F2;
-  --color-text-muted: #B6A8C7;
-  --color-border: rgba(245, 240, 242, 0.12);
-  --font-display: 'Montserrat', system-ui, sans-serif;
-  --font-sans: 'Inter', system-ui, sans-serif;
-  --font-mono: 'Orbitron', ui-monospace, SFMono-Regular, monospace;
+  --color-text-muted: #A99EAD;
+  --color-tagline: #C6B8CA;
+  --color-border: #382641;
+  --color-white: #FFFFFF;
+
+  --font-display: 'Cormorant Garamond', 'Noto Serif JP', Georgia, serif;
+  --font-sans: 'Manrope', system-ui, -apple-system, sans-serif;
+  --font-jp: 'Noto Serif JP', serif;
+  --font-mono: 'Manrope', system-ui, -apple-system, sans-serif;
 }
 
 @layer base {
@@ -26,10 +31,21 @@
 
   h1,
   h2,
-  h3,
-  h4,
   .font-display {
     font-family: var(--font-display);
+  }
+
+  h3,
+  h4 {
+    font-family: var(--font-sans);
+  }
+
+  .font-editorial {
+    font-family: var(--font-display);
+  }
+
+  .font-jp {
+    font-family: var(--font-jp);
   }
 
   .font-mono {
@@ -58,7 +74,7 @@
     opacity: 0;
   }
   30% {
-    opacity: 0.55;
+    opacity: 0.45;
   }
   100% {
     transform: translateX(220%) skewX(-20deg);

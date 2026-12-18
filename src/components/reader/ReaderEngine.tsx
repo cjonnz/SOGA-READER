@@ -326,8 +326,14 @@ export const ReaderEngine: React.FC<ReaderEngineProps> = ({
             <span className="hidden sm:inline">Sair</span>
           </button>
 
+          <img
+            src="/assets/brand/symbol/yomi-symbol.svg"
+            alt="YOMI"
+            className="hidden sm:block w-6 h-6 rounded-md shrink-0 opacity-85"
+          />
+
           <div className="min-w-0">
-            <h2 className="font-display text-sm font-bold truncate">
+            <h2 className="text-sm font-semibold truncate">
               {series?.title || 'Leitor YOMI'}
             </h2>
             <p className="text-[11px] text-[var(--color-text-muted)] truncate">

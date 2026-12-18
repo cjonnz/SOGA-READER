@@ -30,6 +30,7 @@ const KEYS = {
   NOTIFICATION_SETTINGS: 'yomi_notification_settings',
   USER_PROFILE: 'yomi_user_profile_cache',
   READING_MODE: 'yomi_default_reading_mode',
+  DAILY_READING: 'yomi_daily_reading_seconds',
 } as const;
 
 const IDB_NAME = 'yomi_offline_db';
@@ -268,12 +269,20 @@ class YomiStorageService {
   logReadingTime(seconds: number, userId?: string): void {
     if (seconds <= 0) return;
     const current = this.getCurrentUser();
+    const targetUid = userId || current.id;
     const totalSeconds = (current.total_reading_seconds || 0) + seconds;
     const totalMinutes = Math.floor(totalSeconds / 60);
     const prevMinutes = current.reading_time_minutes || 0;
     const deltaMinutes = totalMinutes - prevMinutes;
 
-    this.updateUserProfile(userId || current.id, {
+    const todayKey = new Date().toISOString().split('T')[0];
+    const dailyMap = safeReadJson<Record<string, Record<string, number>>>(KEYS.DAILY_READING, {});
+    const userDays = dailyMap[targetUid] || {};
+    userDays[todayKey] = (userDays[todayKey] || 0) + seconds;
+    dailyMap[targetUid] = userDays;
+    safeWriteJson(KEYS.DAILY_READING, dailyMap);
+
+    this.updateUserProfile(targetUid, {
       total_reading_seconds: totalSeconds,
       reading_time_minutes: totalMinutes,
     });
@@ -281,6 +290,19 @@ class YomiStorageService {
     if (deltaMinutes > 0 && auth.currentUser?.emailVerified) {
       void yomiFirestore.incrementReadingMetrics(deltaMinutes, 0).catch(() => {});
     }
+  }
+
+  getDailyReadingMinutes(userId?: string): Record<string, number> {
+    const uid = userId || auth.currentUser?.uid || this.getCurrentUser().id;
+    const dailyMap = safeReadJson<Record<string, Record<string, number>>>(KEYS.DAILY_READING, {});
+    const userDays = dailyMap[uid] || {};
+    const result: Record<string, number> = {};
+    Object.entries(userDays).forEach(([dateKey, secs]) => {
+      if (secs > 0) {
+        result[dateKey] = Math.max(1, Math.round(secs / 60));
+      }
+    });
+    return result;
   }
 
   getBookmarks(chapterId?: string): Bookmark[] {

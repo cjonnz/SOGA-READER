@@ -1,26 +1,55 @@
-<svg width="260" height="84" viewBox="0 0 260 84" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="YOMI Logo">
-  <defs>
-    <linearGradient id="yomiRingGrad" x1="90" y1="14" x2="148" y2="62" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F5F0F2" />
-      <stop offset="48%" stop-color="#F12D70" />
-      <stop offset="100%" stop-color="#D91656" />
-    </linearGradient>
-    <linearGradient id="yomiSlashGrad" x1="170" y1="62" x2="250" y2="56" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F12D70" />
-      <stop offset="100%" stop-color="#E11D48" />
-    </linearGradient>
-  </defs>
-  <!-- Stylized Y -->
-  <path d="M12 14L30 14L39 32L52 12L66 14L44 45L36 62L22 60L29 44L12 14Z" fill="#F5F0F2"/>
-  <!-- Brushstroke O -->
-  <path d="M108 12C88 12 74 26 76 42C78 56 94 64 114 60C132 56 145 43 143 28C141 16 126 12 108 12ZM109 22C122 22 130 28 131 36C132 45 123 51 111 52C98 53 89 47 88 38C87 29 96 22 109 22Z" fill="url(#yomiRingGrad)"/>
-  <!-- Dynamic M -->
-  <path d="M153 56L164 15L176 15L187 34L202 15L214 15L209 56L197 56L200 32L186 48L174 32L165 56L153 56Z" fill="#F5F0F2"/>
-  <!-- Dynamic i with diamond dot -->
-  <path d="M234 10L242 17L234 24L226 17L234 10Z" fill="#F5F0F2"/>
-  <path d="M225 28L239 27L236 55L222 56L225 28Z" fill="#F5F0F2"/>
-  <!-- Red brush underline -->
-  <path d="M156 64C185 57 224 55 250 61C234 62 192 63 156 64Z" fill="url(#yomiSlashGrad)"/>
-  <!-- Tagline -->
-  <text x="130" y="79" text-anchor="middle" fill="#F5F0F2" fill-opacity="0.88" font-family="Montserrat, Inter, sans-serif" font-size="8.5" font-weight="600" letter-spacing="4.2">LEIA · DESCUBRA · EXPLORE</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 120" fill="none">
+  <!-- Y -->
+  <path
+    d="M16 14H36V17L30 18.5L46 45L62 18.5L56 17V14H74V17L67 19L49.5 48.5V65L57 66.5V70H31V66.5L39 65V49L21.5 19L16 17V14Z"
+    fill="#F5F0F2"
+  />
+  <!-- Artistic brush O -->
+  <g transform="translate(132 42)">
+    <path
+      d="M20 -21C14 -26 6 -28 -2 -28C-17 -28 -29 -15 -29 0C-29 16 -16 29 0 29C14 29 26 20 28 7C29 1 27 -5 24 -10C22 -13 24 -16 27 -13C32 -7 34 1 32 10C29 24 16 33 0 33C-19 33 -34 18 -34 -1C-34 -19 -20 -33 -1 -33C9 -33 18 -29 25 -22C28 -19 23 -18 20 -21Z"
+      fill="#F12D70"
+    />
+    <path
+      d="M-24 -6C-22 -18 -11 -26 1 -26C7 -26 13 -24 17 -21"
+      stroke="#F12D70"
+      stroke-width="3.2"
+      stroke-linecap="round"
+      stroke-opacity="0.72"
+    />
+    <path
+      d="M22 -18C27 -14 31 -9 33 -3"
+      stroke="#F12D70"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-opacity="0.65"
+    />
+  </g>
+  <!-- M -->
+  <path
+    d="M196 14H214L235.5 55L257 14H275V17L267 19L270 65L278 66.5V70H254V66.5L261.5 65L259 24L237 66H232L210 24L207 65L214.5 66.5V70H192V66.5L199.5 65L203 19L196 17V14Z"
+    fill="#F5F0F2"
+  />
+  <!-- I -->
+  <path
+    d="M312 14H338V17L330 18.5V65L338 66.5V70H312V66.5L320 65V18.5L312 17V14Z"
+    fill="#F5F0F2"
+  />
+  <!-- Thin asymmetric red calligraphic underline -->
+  <path
+    d="M18 78.5H346C355 78.5 362 77.6 368 76.2C363 79.4 355 81 345 81H18V78.5Z"
+    fill="#F12D70"
+  />
+  <!-- Official tagline: LEIA · DESCUBRA · EXPLORE -->
+  <text
+    x="19"
+    y="107"
+    fill="#C6B8CA"
+    font-family="Manrope, sans-serif"
+    font-size="13.5"
+    font-weight="500"
+    letter-spacing="2.45"
+  >
+    LEIA<tspan fill="#F12D70" dx="5">·</tspan><tspan dx="5">DESCUBRA</tspan><tspan fill="#F12D70" dx="5">·</tspan><tspan dx="5">EXPLORE</tspan>
+  </text>
 </svg>

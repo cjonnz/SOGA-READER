@@ -1,14 +1,18 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
+    // Database padrão (default) do projeto Firebase yomi-comics.
     function isSignedIn() {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
+    // Exclusive OWNER requires verified email + Firebase Auth Custom Claim (owner == true)
+    // assigned strictly via trusted Firebase Admin SDK environment.
     function isRootOwner() {
       return isSignedIn()
+        && request.auth.token.owner == true
         && request.auth.token.email is string
-        && request.auth.token.email.lower() == 'john.joaoneves@gmail.com';
+        && request.auth.token.email.lower() == 'jonjoaoneves@gmail.com';
     }
 
     function hasStaffRole(allowedRoles) {
@@ -19,6 +23,11 @@ service firebase.storage {
       );
     }
 
+    function isChapterPublished(chapterId) {
+      return firestore.exists(/databases/(default)/documents/chapters/$(chapterId))
+        && firestore.get(/databases/(default)/documents/chapters/$(chapterId)).data.published == true;
+    }
+
     match /users/{userId}/avatar/{fileName} {
       allow read: if true;
       allow write: if isSignedIn()
@@ -26,6 +35,17 @@ service firebase.storage {
         && request.resource != null
         && request.resource.size <= 5 * 1024 * 1024
         && request.resource.contentType.matches('image/(png|jpeg|webp)');
+      allow delete: if isSignedIn() && (request.auth.uid == userId || hasStaffRole(['OWNER', 'ADMIN']));
+    }
+
+    match /users/{userId}/banner/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource != null
+        && request.resource.size <= 8 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+      allow delete: if isSignedIn() && (request.auth.uid == userId || hasStaffRole(['OWNER', 'ADMIN']));
     }
 
     match /series/{seriesId}/covers/{fileName} {
@@ -34,14 +54,22 @@ service firebase.storage {
         && request.resource != null
         && request.resource.size <= 8 * 1024 * 1024
         && request.resource.contentType.matches('image/(png|jpeg|webp)');
+      allow delete: if hasStaffRole(['OWNER', 'ADMIN']);
     }
 
     match /series/{seriesId}/chapters/{chapterId}/pages/{fileName} {
-      allow read: if isSignedIn();
+      // Only allow reading pages for published chapters, or by catalog staff.
+      allow read: if isSignedIn() && (isChapterPublished(chapterId) || hasStaffRole(['OWNER', 'ADMIN', 'EDITOR']));
       allow write: if hasStaffRole(['OWNER', 'ADMIN', 'EDITOR'])
         && request.resource != null
         && request.resource.size <= 10 * 1024 * 1024
         && request.resource.contentType.matches('image/(png|jpeg|webp)');
+      allow delete: if hasStaffRole(['OWNER', 'ADMIN']);
+    }
+
+    // Default deny catch-all
+    match /{allPaths=**} {
+      allow read, write: if false;
     }
   }
 }

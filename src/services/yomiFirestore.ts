@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   increment,
@@ -15,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import {
+  APP_METADATA,
   auth,
   db,
   handleFirestoreError,
@@ -39,6 +41,8 @@ import {
   StaffRole,
   StaffRoleRecord,
   SuggestionItem,
+  SystemHealthCheck,
+  SystemHealthSnapshot,
   UserAccount,
   UserRole,
 } from '../types';
@@ -59,13 +63,13 @@ export function isOwnerEmail(email?: string | null): boolean {
 }
 
 export const yomiFirestore = {
-  async resolveUserRole(uid: string, email?: string | null): Promise<UserRole> {
-    if (isOwnerEmail(email)) return 'OWNER';
+  async resolveUserRole(uid: string, hasOwnerClaim = false): Promise<UserRole> {
+    if (hasOwnerClaim) return 'OWNER';
     try {
       const snap = await getDoc(doc(db, 'staffRoles', uid));
       if (snap.exists()) {
         const data = snap.data() as StaffRoleRecord;
-        if (['OWNER', 'ADMIN', 'MODERATOR', 'EDITOR'].includes(data.role)) {
+        if (['ADMIN', 'MODERATOR', 'EDITOR'].includes(data.role)) {
           return data.role;
         }
       }
@@ -96,42 +100,126 @@ export const yomiFirestore = {
     }
   },
 
+  async ensureOwnerProfile(input: {
+    uid: string;
+    email: string;
+    displayName?: string | null;
+    photoURL?: string | null;
+    hasOwnerClaim: boolean;
+  }): Promise<UserAccount> {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const parts = (input.displayName || 'Admin YOMI').trim().split(/\s+/);
+    const firstName = sanitizeText(parts[0] || 'Admin', 60);
+    const lastName = sanitizeText(parts.slice(1).join(' ') || 'YOMI', 60);
+    const createdAt = nowIso();
+
+    const fallbackAccount: UserAccount = {
+      id: input.uid,
+      uid: input.uid,
+      username: 'admin',
+      first_name: firstName.length >= 2 ? firstName : 'Admin',
+      last_name: lastName.length >= 2 ? lastName : 'YOMI',
+      full_name: `${firstName.length >= 2 ? firstName : 'Admin'} ${lastName.length >= 2 ? lastName : 'YOMI'}`,
+      email: normalizedEmail,
+      phone: '',
+      avatar_url: input.photoURL || '',
+      banner_url: '',
+      bio: 'Administrador principal da plataforma YOMI.',
+      role: input.hasOwnerClaim ? 'OWNER' : 'READER',
+      status: 'ACTIVE',
+      reading_time_minutes: 0,
+      chapters_read_count: 0,
+      created_at: createdAt,
+      updated_at: createdAt,
+    };
+
+    try {
+      const existingSnap = await getDoc(doc(db, 'users', input.uid));
+      if (existingSnap.exists()) {
+        return existingSnap.data() as UserAccount;
+      }
+      if (!input.hasOwnerClaim) {
+        // Without Custom Claim owner:true, Firestore rules reject role: 'OWNER' creation.
+        // Return in-memory @admin session profile so OWNER is never asked to register.
+        return fallbackAccount;
+      }
+      await runTransaction(db, async (tx) => {
+        const usernameRef = doc(db, 'usernames', 'admin');
+        const userRef = doc(db, 'users', input.uid);
+        const [existingUsername, existingUser] = await Promise.all([
+          tx.get(usernameRef),
+          tx.get(userRef),
+        ]);
+        if (existingUser.exists()) return;
+        if (!existingUsername.exists()) {
+          tx.set(usernameRef, {
+            uid: input.uid,
+            username: 'admin',
+            created_at: createdAt,
+          });
+        }
+        tx.set(userRef, fallbackAccount);
+        tx.set(doc(db, 'staffRoles', input.uid), {
+          uid: input.uid,
+          email: normalizedEmail,
+          role: 'OWNER',
+          assigned_by: input.uid,
+          updated_at: createdAt,
+        });
+      });
+      return fallbackAccount;
+    } catch {
+      return fallbackAccount;
+    }
+  },
+
   async completeAccountRegistration(input: {
     firstName: string;
     lastName: string;
     username: string;
     phone: string;
+    avatarUrl?: string;
+    hasOwnerClaim?: boolean;
   }): Promise<UserAccount> {
     const user = requireVerifiedAuth();
     const firstName = sanitizeText(input.firstName, 60);
     const lastName = sanitizeText(input.lastName, 60);
-    if (firstName.length < 2 || lastName.length < 2) {
-      throw new Error('Nome e sobrenome devem ter ao menos 2 caracteres.');
+    if (firstName.length < 1) {
+      throw new Error('Informe ao menos um nome.');
     }
 
-    const usernameCheck = validateUsername(input.username);
+    const normalizedEmail = (user.email || '').trim().toLowerCase();
+    const isOwner = Boolean(input.hasOwnerClaim) && isOwnerEmail(normalizedEmail);
+
+    const usernameCheck = validateUsername(isOwner ? 'admin' : input.username);
     if (!usernameCheck.valid) {
       throw new Error(usernameCheck.error || 'Apelido inválido.');
     }
 
-    const phoneCheck = validateBrazilianPhone(input.phone);
-    if (!phoneCheck.valid) {
-      throw new Error(phoneCheck.error || 'Telefone inválido.');
+    let formattedPhone = '';
+    if (input.phone.trim()) {
+      const phoneCheck = validateBrazilianPhone(input.phone);
+      if (!phoneCheck.valid) {
+        throw new Error(phoneCheck.error || 'Telefone inválido.');
+      }
+      formattedPhone = phoneCheck.formatted;
     }
 
-    const normalizedEmail = (user.email || '').trim().toLowerCase();
-    const isOwner = isOwnerEmail(normalizedEmail);
     let assignedRole: UserRole = isOwner ? 'OWNER' : 'READER';
 
-    // Check pending staff invite if not owner
+    // Check pending non-expired, non-revoked staff invite if not owner
     let inviteRole: Exclude<StaffRole, 'OWNER'> | null = null;
     if (!isOwner && normalizedEmail) {
       try {
         const inviteSnap = await getDoc(doc(db, 'staffInvites', normalizedEmail));
         if (inviteSnap.exists()) {
           const inviteData = inviteSnap.data() as StaffInvite;
-          inviteRole = inviteData.role;
-          assignedRole = inviteRole;
+          const notRevoked = !inviteData.revoked;
+          const notExpired = !inviteData.expires_at_ms || inviteData.expires_at_ms > Date.now();
+          if (notRevoked && notExpired) {
+            inviteRole = inviteData.role;
+            assignedRole = inviteRole;
+          }
         }
       } catch {
         // Ignore if no invite exists
@@ -145,10 +233,11 @@ export const yomiFirestore = {
       username: usernameCheck.normalized,
       first_name: firstName,
       last_name: lastName,
-      full_name: `${firstName} ${lastName}`,
+      full_name: [firstName, lastName].filter(Boolean).join(' '),
       email: normalizedEmail,
-      phone: phoneCheck.formatted,
-      avatar_url: user.photoURL || '',
+      phone: formattedPhone,
+      avatar_url: sanitizeText(input.avatarUrl ?? user.photoURL ?? '', 800),
+      banner_url: '',
       bio: '',
       role: assignedRole,
       status: 'ACTIVE',
@@ -206,12 +295,16 @@ export const yomiFirestore = {
     }
   },
 
-  async claimPendingStaffInviteIfAny(uid: string, email: string): Promise<UserRole> {
+  async claimPendingStaffInviteIfAny(
+    uid: string,
+    email: string,
+    hasOwnerClaim = false,
+  ): Promise<UserRole> {
     const normalizedEmail = email.trim().toLowerCase();
-    if (isOwnerEmail(normalizedEmail)) {
-      const existingRoleSnap = await getDoc(doc(db, 'staffRoles', uid));
-      if (!existingRoleSnap.exists()) {
-        try {
+    if (hasOwnerClaim && isOwnerEmail(normalizedEmail)) {
+      try {
+        const existingRoleSnap = await getDoc(doc(db, 'staffRoles', uid));
+        if (!existingRoleSnap.exists()) {
           await setDoc(doc(db, 'staffRoles', uid), {
             uid,
             email: normalizedEmail,
@@ -219,9 +312,9 @@ export const yomiFirestore = {
             assigned_by: uid,
             updated_at: nowIso(),
           });
-        } catch {
-          // Ignore if already handled
         }
+      } catch {
+        // Ignore if staffRoles write is already present or pending rules deploy
       }
       return 'OWNER';
     }
@@ -231,22 +324,26 @@ export const yomiFirestore = {
       const inviteSnap = await getDoc(inviteRef);
       if (inviteSnap.exists()) {
         const invite = inviteSnap.data() as StaffInvite;
-        const ts = nowIso();
-        await setDoc(doc(db, 'staffRoles', uid), {
-          uid,
-          email: normalizedEmail,
-          role: invite.role,
-          assigned_by: invite.invited_by,
-          updated_at: ts,
-        });
-        await deleteDoc(inviteRef);
-        return invite.role;
+        const notRevoked = !invite.revoked;
+        const notExpired = !invite.expires_at_ms || invite.expires_at_ms > Date.now();
+        if (notRevoked && notExpired) {
+          const ts = nowIso();
+          await setDoc(doc(db, 'staffRoles', uid), {
+            uid,
+            email: normalizedEmail,
+            role: invite.role,
+            assigned_by: invite.invited_by,
+            updated_at: ts,
+          });
+          await deleteDoc(inviteRef);
+          return invite.role;
+        }
       }
     } catch {
-      // No pending invite
+      // No pending valid invite
     }
 
-    return this.resolveUserRole(uid, normalizedEmail);
+    return this.resolveUserRole(uid, false);
   },
 
   async updateOwnProfile(input: {
@@ -255,23 +352,58 @@ export const yomiFirestore = {
     phone: string;
     bio: string;
     avatarUrl: string;
+    bannerUrl?: string;
+    isOwner?: boolean;
   }): Promise<void> {
     const user = requireVerifiedAuth();
     const firstName = sanitizeText(input.firstName, 60);
     const lastName = sanitizeText(input.lastName, 60);
-    const phoneCheck = validateBrazilianPhone(input.phone);
-    if (!phoneCheck.valid) {
-      throw new Error(phoneCheck.error || 'Telefone inválido.');
+    const fullName = [firstName, lastName].filter(Boolean).join(' ') || 'Leitor YOMI';
+    let formattedPhone = '';
+    if (input.phone.trim()) {
+      const phoneCheck = validateBrazilianPhone(input.phone);
+      if (!phoneCheck.valid) {
+        throw new Error(phoneCheck.error || 'Telefone inválido.');
+      }
+      formattedPhone = phoneCheck.formatted;
     }
 
     try {
-      await updateDoc(doc(db, 'users', user.uid), {
-        first_name: firstName,
+      const payload: Record<string, unknown> = {
+        first_name: firstName || 'Leitor',
         last_name: lastName,
-        full_name: `${firstName} ${lastName}`,
-        phone: phoneCheck.formatted,
+        full_name: fullName,
+        phone: formattedPhone,
         bio: sanitizeText(input.bio, 240),
-        avatar_url: sanitizeText(input.avatarUrl, 500),
+        avatar_url: sanitizeText(input.avatarUrl, 800),
+        updated_at: nowIso(),
+      };
+      if (input.bannerUrl !== undefined) {
+        payload.banner_url = sanitizeText(input.bannerUrl, 800);
+      }
+      await updateDoc(doc(db, 'users', user.uid), payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
+    }
+  },
+
+  async updateOwnAvatar(avatarUrl: string): Promise<void> {
+    const user = requireVerifiedAuth();
+    try {
+      await updateDoc(doc(db, 'users', user.uid), {
+        avatar_url: sanitizeText(avatarUrl, 800),
+        updated_at: nowIso(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
+    }
+  },
+
+  async updateOwnBanner(bannerUrl: string): Promise<void> {
+    const user = requireVerifiedAuth();
+    try {
+      await updateDoc(doc(db, 'users', user.uid), {
+        banner_url: sanitizeText(bannerUrl, 800),
         updated_at: nowIso(),
       });
     } catch (error) {
@@ -289,6 +421,20 @@ export const yomiFirestore = {
     }
     const ext = file.name.split('.').pop() || 'webp';
     const fileRef = ref(storage, `users/${user.uid}/avatar/avatar_${Date.now()}.${ext}`);
+    await uploadBytes(fileRef, file, { contentType: file.type });
+    return getDownloadURL(fileRef);
+  },
+
+  async uploadUserBanner(file: File): Promise<string> {
+    const user = requireVerifiedAuth();
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      throw new Error('Formato não suportado. Use PNG, JPEG ou WebP.');
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      throw new Error('A foto de capa deve ter no máximo 8 MB.');
+    }
+    const ext = file.name.split('.').pop() || 'webp';
+    const fileRef = ref(storage, `users/${user.uid}/banner/banner_${Date.now()}.${ext}`);
     await uploadBytes(fileRef, file, { contentType: file.type });
     return getDownloadURL(fileRef);
   },
@@ -318,18 +464,26 @@ export const yomiFirestore = {
     }
   },
 
-  async setUserAccountStatus(targetUid: string, status: AccountStatus): Promise<void> {
+  async setUserAccountStatus(
+    targetUid: string,
+    status: AccountStatus,
+    reason?: string,
+  ): Promise<void> {
     const actor = requireVerifiedAuth();
+    const cleanedReason = sanitizeText(reason || '', 300);
     try {
-      await updateDoc(doc(db, 'users', targetUid), {
+      const payload: Record<string, unknown> = {
         status,
         updated_at: nowIso(),
-      });
+      };
+      if (cleanedReason) payload.status_reason = cleanedReason;
+      await updateDoc(doc(db, 'users', targetUid), payload);
       await this.appendAuditLog({
         action: 'USER_STATUS_CHANGE',
         targetType: 'USER',
         targetId: targetUid,
-        details: `Status alterado para ${status} por ${actor.email}`,
+        result: 'SUCCESS',
+        details: `Status alterado para ${status} por ${actor.email}${cleanedReason ? ` — Motivo: ${cleanedReason}` : ''}`,
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `users/${targetUid}`);
@@ -351,30 +505,42 @@ export const yomiFirestore = {
   async listStaffInvites(): Promise<StaffInvite[]> {
     try {
       const snap = await getDocs(query(collection(db, 'staffInvites'), limit(100)));
-      return snap.docs.map((d) => d.data() as StaffInvite);
+      return snap.docs
+        .map((d) => d.data() as StaffInvite)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, 'staffInvites');
     }
   },
 
-  async inviteStaff(email: string, role: Exclude<StaffRole, 'OWNER'>): Promise<void> {
+  async inviteStaff(
+    email: string,
+    role: Exclude<StaffRole, 'OWNER'>,
+    expiresInDays = 7,
+  ): Promise<void> {
     const actor = requireVerifiedAuth();
     const normalized = email.trim().toLowerCase();
     if (!normalized || isOwnerEmail(normalized)) {
       throw new Error('E-mail inválido ou reservado ao proprietário.');
     }
+    const clampedDays = Math.max(1, Math.min(30, Math.round(expiresInDays)));
+    const expiresMs = Date.now() + clampedDays * 24 * 60 * 60 * 1000;
     try {
       await setDoc(doc(db, 'staffInvites', normalized), {
         email: normalized,
         role,
         invited_by: actor.uid,
         created_at: nowIso(),
+        expires_at: new Date(expiresMs).toISOString(),
+        expires_at_ms: expiresMs,
+        revoked: false,
       });
       await this.appendAuditLog({
         action: 'STAFF_INVITE',
         targetType: 'STAFF_INVITE',
         targetId: normalized,
-        details: `Convite criado para ${normalized} com papel ${role}`,
+        result: 'SUCCESS',
+        details: `Convite criado para ${normalized} com papel ${role} (expira em ${clampedDays}d)`,
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `staffInvites/${normalized}`);
@@ -385,6 +551,13 @@ export const yomiFirestore = {
     const normalized = email.trim().toLowerCase();
     try {
       await deleteDoc(doc(db, 'staffInvites', normalized));
+      await this.appendAuditLog({
+        action: 'STAFF_INVITE_REVOKE',
+        targetType: 'STAFF_INVITE',
+        targetId: normalized,
+        result: 'SUCCESS',
+        details: `Convite revogado para ${normalized}`,
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `staffInvites/${normalized}`);
     }
@@ -419,6 +592,7 @@ export const yomiFirestore = {
         action: 'STAFF_ROLE_UPDATE',
         targetType: 'STAFF_ROLE',
         targetId: targetUid,
+        result: 'SUCCESS',
         details: `Papel de ${targetEmail} alterado para ${nextRole}`,
       });
     } catch (error) {
@@ -480,14 +654,22 @@ export const yomiFirestore = {
   async deleteSeries(seriesId: string): Promise<void> {
     requireVerifiedAuth();
     try {
+      const chapters = await this.listChaptersBySeries(seriesId, true);
+      if (chapters.length > 0) {
+        throw new Error(
+          `Esta obra possui ${chapters.length} capítulo(s) vinculado(s). Remova ou arquive os capítulos antes de excluir a obra.`,
+        );
+      }
       await deleteDoc(doc(db, 'series', seriesId));
       await this.appendAuditLog({
         action: 'SERIES_DELETE',
         targetType: 'SERIES',
         targetId: seriesId,
+        result: 'SUCCESS',
         details: `Obra ${seriesId} removida do catálogo`,
       });
     } catch (error) {
+      if (error instanceof Error && error.message.includes('capítulo(s) vinculado')) throw error;
       handleFirestoreError(error, OperationType.DELETE, `series/${seriesId}`);
     }
   },
@@ -750,10 +932,57 @@ export const yomiFirestore = {
     }
   },
 
-  async moderateComment(commentId: string, status: 'VISIBLE' | 'HIDDEN' | 'DELETED'): Promise<void> {
+  async listAllCommentsForAdmin(maxCount = 120): Promise<CommentItem[]> {
+    try {
+      const snap = await getDocs(query(collection(db, 'comments'), limit(maxCount)));
+      return snap.docs
+        .map((d) => d.data() as CommentItem)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'comments');
+    }
+  },
+
+  async moderateComment(
+    commentId: string,
+    status: 'VISIBLE' | 'HIDDEN' | 'DELETED',
+    moderationNote?: string,
+  ): Promise<void> {
+    requireVerifiedAuth();
+    const note = sanitizeText(moderationNote || '', 300);
+    try {
+      const payload: Record<string, unknown> = {
+        status,
+        updated_at: nowIso(),
+      };
+      if (note) payload.moderation_note = note;
+      await updateDoc(doc(db, 'comments', commentId), payload);
+      await this.appendAuditLog({
+        action: 'COMMENT_MODERATE',
+        targetType: 'COMMENT',
+        targetId: commentId,
+        result: 'SUCCESS',
+        details: `Status do comentário alterado para ${status}${note ? ` — ${note}` : ''}`,
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `comments/${commentId}`);
+    }
+  },
+
+  async toggleCommentSpoiler(commentId: string, isSpoiler: boolean): Promise<void> {
     requireVerifiedAuth();
     try {
-      await updateDoc(doc(db, 'comments', commentId), { status });
+      await updateDoc(doc(db, 'comments', commentId), {
+        is_spoiler: isSpoiler,
+        updated_at: nowIso(),
+      });
+      await this.appendAuditLog({
+        action: 'COMMENT_SPOILER_FLAG',
+        targetType: 'COMMENT',
+        targetId: commentId,
+        result: 'SUCCESS',
+        details: `Marcação de spoiler definida como ${isSpoiler ? 'ativa' : 'removida'}`,
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `comments/${commentId}`);
     }
@@ -763,6 +992,13 @@ export const yomiFirestore = {
     requireVerifiedAuth();
     try {
       await deleteDoc(doc(db, 'comments', commentId));
+      await this.appendAuditLog({
+        action: 'COMMENT_DELETE',
+        targetType: 'COMMENT',
+        targetId: commentId,
+        result: 'SUCCESS',
+        details: `Comentário ${commentId} excluído permanentemente`,
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `comments/${commentId}`);
     }
@@ -806,13 +1042,27 @@ export const yomiFirestore = {
     }
   },
 
-  async resolveReport(reportId: string, status: 'RESOLVED' | 'DISMISSED'): Promise<void> {
+  async resolveReport(
+    reportId: string,
+    status: 'RESOLVED' | 'DISMISSED',
+    resolutionNote?: string,
+  ): Promise<void> {
     const actor = requireVerifiedAuth();
+    const note = sanitizeText(resolutionNote || '', 500);
     try {
-      await updateDoc(doc(db, 'reports', reportId), {
+      const payload: Record<string, unknown> = {
         status,
         resolved_by: actor.uid,
         updated_at: nowIso(),
+      };
+      if (note) payload.resolution_note = note;
+      await updateDoc(doc(db, 'reports', reportId), payload);
+      await this.appendAuditLog({
+        action: 'REPORT_RESOLVE',
+        targetType: 'REPORT',
+        targetId: reportId,
+        result: 'SUCCESS',
+        details: `Denúncia marcada como ${status}${note ? ` — ${note}` : ''}`,
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `reports/${reportId}`);
@@ -951,9 +1201,9 @@ export const yomiFirestore = {
     }
   },
 
-  async listAuditLogs(): Promise<AuditLogItem[]> {
+  async listAuditLogs(maxCount = 200): Promise<AuditLogItem[]> {
     try {
-      const snap = await getDocs(query(collection(db, 'auditLogs'), limit(120)));
+      const snap = await getDocs(query(collection(db, 'auditLogs'), limit(maxCount)));
       return snap.docs
         .map((d) => d.data() as AuditLogItem)
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -966,11 +1216,23 @@ export const yomiFirestore = {
     action: string;
     targetType: string;
     targetId: string;
+    result?: 'SUCCESS' | 'FAILURE';
     details: string;
+    actorRole?: UserRole;
   }): Promise<void> {
     const user = auth.currentUser;
     if (!user || !user.emailVerified) return;
-    const role = await this.resolveUserRole(user.uid, user.email);
+    let role: UserRole = input.actorRole || 'READER';
+    if (!input.actorRole) {
+      try {
+        const tokenRes = await user.getIdTokenResult(false);
+        const isClaimOwner = tokenRes.claims.owner === true && isOwnerEmail(user.email);
+        role = await this.resolveUserRole(user.uid, isClaimOwner);
+      } catch {
+        role = 'READER';
+      }
+    }
+    if (role === 'READER') return;
     const id = `log_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     try {
       await setDoc(doc(db, 'auditLogs', id), {
@@ -978,14 +1240,15 @@ export const yomiFirestore = {
         actor_uid: user.uid,
         actor_email: user.email || '',
         actor_role: role,
-        action: input.action,
-        target_type: input.targetType,
-        target_id: input.targetId,
-        details: sanitizeText(input.details, 400),
+        action: sanitizeText(input.action, 80),
+        target_type: sanitizeText(input.targetType, 40),
+        target_id: sanitizeText(input.targetId, 128),
+        result: input.result || 'SUCCESS',
+        details: sanitizeText(input.details, 450),
         created_at: nowIso(),
       });
     } catch {
-      // Do not break user flow if audit write fails
+      // Never break user flow if audit write fails
     }
   },
 
@@ -997,6 +1260,7 @@ export const yomiFirestore = {
       adSenseReady: false,
       offline_downloads_enabled: true,
       comments_enabled: true,
+      institutional_notice: '',
       updated_at: nowIso(),
     };
     try {
@@ -1008,13 +1272,37 @@ export const yomiFirestore = {
     }
   },
 
-  async saveAppSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+  async saveAppSettings(
+    patch: Partial<AppSettings>,
+    expectedUpdatedAt?: string,
+  ): Promise<AppSettings> {
     const actor = requireVerifiedAuth();
-    const current = await this.getAppSettings();
+    const snap = await getDoc(doc(db, 'appSettings', 'platform'));
+    const existing = snap.exists() ? (snap.data() as Partial<AppSettings>) : null;
+    if (expectedUpdatedAt && existing?.updated_at && existing.updated_at !== expectedUpdatedAt) {
+      throw new Error(
+        'As configurações foram alteradas em outra sessão. Recarregue antes de salvar novamente.',
+      );
+    }
+    const defaults: AppSettings = {
+      id: 'platform',
+      maintenance_mode: false,
+      allow_new_registrations: true,
+      adSenseReady: false,
+      offline_downloads_enabled: true,
+      comments_enabled: true,
+      institutional_notice: '',
+      updated_at: nowIso(),
+    };
     const next: AppSettings = {
-      ...current,
+      ...defaults,
+      ...(existing || {}),
       ...patch,
       id: 'platform',
+      institutional_notice: sanitizeText(
+        patch.institutional_notice ?? existing?.institutional_notice ?? '',
+        300,
+      ),
       updated_at: nowIso(),
       updated_by: actor.uid,
     };
@@ -1024,11 +1312,148 @@ export const yomiFirestore = {
         action: 'PLATFORM_SETTINGS_UPDATE',
         targetType: 'APP_SETTINGS',
         targetId: 'platform',
-        details: `Flags atualizadas por ${actor.email}`,
+        result: 'SUCCESS',
+        details: `Configurações atualizadas (${Object.keys(patch).join(', ')})`,
       });
       return next;
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'appSettings/platform');
     }
+  },
+
+  async getAdminOverviewCounts(): Promise<{
+    seriesCount: number | null;
+    chaptersCount: number | null;
+    usersCount: number | null;
+    openReportsCount: number | null;
+    failedUploadsCount: number | null;
+  }> {
+    const safeCount = async (q: ReturnType<typeof query>) => {
+      try {
+        const res = await getCountFromServer(q);
+        return res.data().count;
+      } catch {
+        return null;
+      }
+    };
+    const [seriesCount, chaptersCount, usersCount, openReportsCount, failedUploadsCount] =
+      await Promise.all([
+        safeCount(query(collection(db, 'series'))),
+        safeCount(query(collection(db, 'chapters'))),
+        safeCount(query(collection(db, 'users'))),
+        safeCount(query(collection(db, 'reports'), where('status', '==', 'OPEN'))),
+        safeCount(query(collection(db, 'uploads'), where('stage', '==', 'FAILED'))),
+      ]);
+    return { seriesCount, chaptersCount, usersCount, openReportsCount, failedUploadsCount };
+  },
+
+  async runSystemHealthChecks(options: {
+    hasOwnerClaim: boolean;
+    role: UserRole;
+    isStaff?: boolean;
+  }): Promise<SystemHealthSnapshot> {
+    const checks: SystemHealthCheck[] = [];
+    const currentUser = auth.currentUser;
+
+    // 1. Auth & Custom Claim check
+    checks.push({
+      id: 'auth',
+      label: 'Firebase Authentication',
+      status: currentUser?.emailVerified ? 'OK' : 'ERROR',
+      detail: currentUser?.emailVerified
+        ? `Sessão verificada · Papel ativo: ${options.role}`
+        : 'Usuário sem sessão verificada.',
+    });
+
+    checks.push({
+      id: 'owner-claim',
+      label: 'Custom Claim OWNER (Admin SDK)',
+      status: options.hasOwnerClaim ? 'OK' : isOwnerEmail(currentUser?.email) ? 'WARN' : 'OK',
+      detail: options.hasOwnerClaim
+        ? 'Claim owner: true verificada no ID Token.'
+        : isOwnerEmail(currentUser?.email)
+          ? 'E-mail corresponde ao OWNER, mas claim owner: true ainda não consta no ID Token.'
+          : 'Sessão não é OWNER (claim owner não aplicável).',
+    });
+
+    // 2. Firestore real read check
+    const fsStart = performance.now();
+    try {
+      await getDoc(doc(db, 'appSettings', 'platform'));
+      checks.push({
+        id: 'firestore',
+        label: 'Cloud Firestore (Leitura real)',
+        status: 'OK',
+        latencyMs: Math.round(performance.now() - fsStart),
+        detail: `Leitura concluída no banco ${APP_METADATA.firestoreDatabaseId}.`,
+      });
+    } catch (err) {
+      checks.push({
+        id: 'firestore',
+        label: 'Cloud Firestore (Leitura real)',
+        status: 'ERROR',
+        latencyMs: Math.round(performance.now() - fsStart),
+        detail: err instanceof Error ? err.message : 'Falha ao consultar Firestore.',
+      });
+    }
+
+    // 3. Storage bucket config check (honest note: Storage rules need manual deploy)
+    checks.push({
+      id: 'storage',
+      label: 'Firebase Storage (Configuração)',
+      status: APP_METADATA.storageBucket ? 'WARN' : 'ERROR',
+      detail: APP_METADATA.storageBucket
+        ? `Bucket ${APP_METADATA.storageBucket} configurado. Teste de escrita real ocorre no upload de capa/PDF; publicação de storage.rules é manual.`
+        : 'Bucket não configurado em firebase-applet-config.json.',
+    });
+
+    // 4. Recent uploads & reports (only query when caller holds verified staff privileges)
+    let recentUploadFailures = 0;
+    let openReports = 0;
+    if (options.isStaff === false) {
+      checks.push({
+        id: 'uploads-pipeline',
+        label: 'Pipeline PDF.js / Uploads',
+        status: 'WARN',
+        detail:
+          'Aguardando Custom Claim owner: true (ou papel de equipe) para consultar falhas de upload e denúncias.',
+      });
+    } else {
+      try {
+        const [uploadsSnap, reportsSnap] = await Promise.all([
+          getDocs(query(collection(db, 'uploads'), where('stage', '==', 'FAILED'), limit(50))),
+          getDocs(query(collection(db, 'reports'), where('status', '==', 'OPEN'), limit(50))),
+        ]);
+        recentUploadFailures = uploadsSnap.size;
+        openReports = reportsSnap.size;
+        checks.push({
+          id: 'uploads-pipeline',
+          label: 'Pipeline PDF.js / Uploads',
+          status: recentUploadFailures > 0 ? 'WARN' : 'OK',
+          detail:
+            recentUploadFailures > 0
+              ? `${recentUploadFailures} upload(s) com falha registrados.`
+              : 'Nenhuma falha recente de processamento PDF.',
+        });
+      } catch {
+        checks.push({
+          id: 'uploads-pipeline',
+          label: 'Pipeline PDF.js / Uploads',
+          status: 'WARN',
+          detail: 'Sem permissão ou indisponível para consultar falhas de upload.',
+        });
+      }
+    }
+
+    return {
+      checkedAt: nowIso(),
+      appVersion: APP_METADATA.version,
+      projectId: APP_METADATA.projectId,
+      databaseId: APP_METADATA.firestoreDatabaseId,
+      storageBucket: APP_METADATA.storageBucket,
+      checks,
+      recentUploadFailures,
+      openReports,
+    };
   },
 };
