@@ -1,129 +1,133 @@
-import React, { useState } from 'react';
-import { BookmarkCheck, Heart, Clock, CheckCircle, BookMarked } from 'lucide-react';
-import { LibraryStatus, Series } from '../../types';
+import React, { useEffect, useState } from 'react';
+import { BookMarked, Heart } from 'lucide-react';
+import { Series } from '../../types';
 import { sogaStorage } from '../../services/storage';
-import { SogaCover, SogaEmptyState } from '../ui/SogaBadge';
+import { useAuth } from '../../hooks/useAuth';
 
 interface LibraryViewProps {
   onSelectSeries: (seriesId: string) => void;
-  onNavigateExplore: () => void;
+  onOpenAuthModal: (notice?: string) => void;
 }
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
   onSelectSeries,
-  onNavigateExplore,
+  onOpenAuthModal,
 }) => {
-  const [activeTab, setActiveTab] = useState<'ALL' | LibraryStatus | 'FAVORITES'>('ALL');
+  const { isVisitor, canManageCatalog } = useAuth();
+  const [seriesList, setSeriesList] = useState<Series[]>(() => sogaStorage.getSeries());
+  const [favorites, setFavorites] = useState<string[]>(() => sogaStorage.getFavorites());
+  const [statusMap, setStatusMap] = useState<Record<string, string>>(() =>
+    sogaStorage.getLibraryStatusMap(),
+  );
+  const [activeTab, setActiveTab] = useState<'ALL' | 'FAVORITES' | 'LENDO' | 'CONCLUIDO'>('ALL');
 
-  const libraryItems = sogaStorage.getLibrary();
-  const allSeries = sogaStorage.getSeries();
+  useEffect(() => {
+    const sync = () => {
+      setSeriesList(sogaStorage.getSeries());
+      setFavorites(sogaStorage.getFavorites());
+      setStatusMap(sogaStorage.getLibraryStatusMap());
+    };
+    const unsub = sogaStorage.subscribe(sync);
+    void sogaStorage.syncCatalogFromFirestore(canManageCatalog);
+    return () => unsub();
+  }, [canManageCatalog]);
 
-  const enriched = libraryItems
-    .map((item) => ({
-      ...item,
-      series: allSeries.find((s) => s.id === item.series_id),
-    }))
-    .filter((item) => item.series !== undefined) as {
-      id: string;
-      user_id: string;
-      series_id: string;
-      status: LibraryStatus;
-      is_favorite: boolean;
-      added_at: string;
-      updated_at: string;
-      series: Series;
-    }[];
+  if (isVisitor) {
+    return (
+      <div className="max-w-lg mx-auto py-16 text-center space-y-4">
+        <BookMarked size={36} className="mx-auto text-[var(--color-primary)]" />
+        <h2 className="font-display text-2xl font-bold">Biblioteca Pessoal YOMI</h2>
+        <p className="text-xs sm:text-sm text-[var(--color-text-muted)]">
+          Entre com sua conta Google verificada para salvar suas obras favoritas e organizar seu progresso de leitura.
+        </p>
+        <button
+          type="button"
+          onClick={() => onOpenAuthModal('Entre com sua conta Google para acessar sua biblioteca.')}
+          className="px-5 py-2.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold cursor-pointer"
+        >
+          Entrar com Google
+        </button>
+      </div>
+    );
+  }
 
-  const filtered = enriched.filter((item) => {
-    if (activeTab === 'ALL') return true;
-    if (activeTab === 'FAVORITES') return item.is_favorite;
-    return item.status === activeTab;
+  const savedSeries = seriesList.filter((s) => favorites.includes(s.id) || Boolean(statusMap[s.id]));
+  const filtered = savedSeries.filter((s) => {
+    if (activeTab === 'FAVORITES') return favorites.includes(s.id);
+    if (activeTab === 'LENDO') return statusMap[s.id] === 'LENDO';
+    if (activeTab === 'CONCLUIDO') return statusMap[s.id] === 'CONCLUIDO';
+    return true;
   });
-
-  const tabs: { key: 'ALL' | LibraryStatus | 'FAVORITES'; label: string; count: number }[] = [
-    { key: 'ALL', label: 'Todos', count: enriched.length },
-    { key: 'READING', label: 'Lendo', count: enriched.filter((i) => i.status === 'READING').length },
-    { key: 'WANT_TO_READ', label: 'Quero ler', count: enriched.filter((i) => i.status === 'WANT_TO_READ').length },
-    { key: 'COMPLETED', label: 'Concluídos', count: enriched.filter((i) => i.status === 'COMPLETED').length },
-    { key: 'FAVORITES', label: 'Favoritos', count: enriched.filter((i) => i.is_favorite).length },
-  ];
 
   return (
     <div className="space-y-6 pb-16">
-      {/* Header */}
-      <div className="border-b border-neutral-200 dark:border-neutral-800 pb-4">
-        <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-neutral-900 dark:text-neutral-100">
-          Minha Biblioteca
-        </h1>
-        <p className="font-sans text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-          Suas histórias salvas, progresso individual e acervo pessoal sincronizado.
-        </p>
-      </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-bold">Minha Biblioteca</h1>
+          <p className="text-xs text-[var(--color-text-muted)]">
+            Obras favoritadas e marcadas por você na YOMI
+          </p>
+        </div>
 
-      {/* Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar text-xs font-sans">
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
-            className={`px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
-              activeTab === tab.key
-                ? 'bg-[#FF5500] text-white font-semibold shadow-xs'
-                : 'bg-white dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 border border-[#E4E4E7] dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700'
-            }`}
-          >
-            <span>{tab.label}</span>
-            <span
-              className={`text-xs px-2 py-0.5 rounded-full font-mono ${
-                activeTab === tab.key
-                  ? 'bg-white/20 text-white'
-                  : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300 font-semibold'
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)] w-fit text-xs">
+          {[
+            { id: 'ALL', label: 'Todas' },
+            { id: 'FAVORITES', label: 'Favoritas' },
+            { id: 'LENDO', label: 'Lendo' },
+            { id: 'CONCLUIDO', label: 'Concluídas' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id as typeof activeTab)}
+              className={`px-3 py-1.5 rounded-lg font-medium cursor-pointer ${
+                activeTab === tab.id
+                  ? 'bg-[var(--color-primary)] text-white'
+                  : 'text-[var(--color-text-muted)] hover:text-white'
               }`}
             >
-              {tab.count}
-            </span>
-          </button>
-        ))}
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Items Grid */}
       {filtered.length === 0 ? (
-        <SogaEmptyState
-          title="Sua biblioteca ainda está vazia"
-          description="Encontre uma história no catálogo e adicione à sua estante pessoal para acompanhar capítulos novos."
-          actionLabel="Explorar Histórias"
-          onAction={onNavigateExplore}
-          icon={<BookMarked size={38} />}
-        />
+        <div className="p-10 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] text-center text-xs text-[var(--color-text-muted)]">
+          Nenhuma obra salva nesta aba ainda.
+        </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6 pt-2">
-          {filtered.map(({ series, status, is_favorite }) => (
-            <div
-              key={series.id}
-              onClick={() => onSelectSeries(series.id)}
-              className="group cursor-pointer space-y-2 select-none relative"
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          {filtered.map((s) => (
+            <article
+              key={s.id}
+              onClick={() => onSelectSeries(s.id)}
+              className="group rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-primary)] overflow-hidden cursor-pointer"
             >
-              <SogaCover src={series.cover_url} alt={series.title} badge={series.type} />
-              
-              {is_favorite && (
-                <div className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-rose-400 backdrop-blur-xs">
-                  <Heart size={14} fill="currentColor" />
-                </div>
-              )}
-
-              <div>
-                <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-400 uppercase font-sans block">
-                  {status === 'READING' ? 'Lendo' : status === 'COMPLETED' ? 'Concluído' : 'Quero Ler'}
-                </span>
-                <h3 className="font-serif text-base font-bold text-neutral-900 dark:text-neutral-100 line-clamp-1 group-hover:text-[#FF5500] transition-colors mt-0.5">
-                  {series.title}
-                </h3>
-                <div className="flex items-center justify-between text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 mt-1 font-sans">
-                  <span className="font-medium text-amber-600 dark:text-amber-400">★ {series.rating_avg.toFixed(1)}</span>
-                  <span>{series.chapters_count} cap.</span>
-                </div>
+              <div className="relative aspect-[3/4] bg-[#100B18]">
+                {s.cover_url ? (
+                  <img src={s.cover_url} alt={s.title} className="w-full h-full object-cover" />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center p-3 text-center font-display font-bold text-sm">
+                    {s.title}
+                  </div>
+                )}
+                {favorites.includes(s.id) && (
+                  <Heart
+                    size={16}
+                    className="absolute top-2.5 right-2.5 text-[var(--color-primary)] fill-[var(--color-primary)]"
+                  />
+                )}
               </div>
-            </div>
+              <div className="p-3">
+                <h3 className="font-display text-sm font-bold truncate group-hover:text-[var(--color-primary)]">
+                  {s.title}
+                </h3>
+                <p className="text-[11px] text-[var(--color-text-muted)]">
+                  {statusMap[s.id] || 'Favorita'}
+                </p>
+              </div>
+            </article>
           ))}
         </div>
       )}

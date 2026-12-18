@@ -1,0 +1,47 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isRootOwner() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'john.joaoneves@gmail.com';
+    }
+
+    function hasStaffRole(allowedRoles) {
+      return isRootOwner() || (
+        isSignedIn()
+        && firestore.exists(/databases/(default)/documents/staffRoles/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/staffRoles/$(request.auth.uid)).data.role in allowedRoles
+      );
+    }
+
+    match /users/{userId}/avatar/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource != null
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+    }
+
+    match /series/{seriesId}/covers/{fileName} {
+      allow read: if true;
+      allow write: if hasStaffRole(['OWNER', 'ADMIN', 'EDITOR'])
+        && request.resource != null
+        && request.resource.size <= 8 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+    }
+
+    match /series/{seriesId}/chapters/{chapterId}/pages/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if hasStaffRole(['OWNER', 'ADMIN', 'EDITOR'])
+        && request.resource != null
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+    }
+  }
+}

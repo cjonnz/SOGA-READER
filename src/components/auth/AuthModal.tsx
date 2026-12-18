@@ -1,461 +1,266 @@
-import React, { useState } from 'react';
-import { 
-  X, 
-  Mail, 
-  Lock, 
-  User as UserIcon, 
-  AtSign, 
-  AlertTriangle, 
-  CheckCircle2, 
-  ArrowRight, 
-  Loader2, 
-  ShieldAlert, 
-  RefreshCw 
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, ShieldCheck, Check, AlertCircle, Loader2, LogOut } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
-import { SogaLogo } from '../ui/SogaLogo';
+import { yomiFirestore } from '../../services/yomiFirestore';
+import { formatBrazilianPhone, validateBrazilianPhone, validateUsername } from '../../utils/validation';
+import { toast } from '../ui/toaster';
 
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
-  initialTab?: 'LOGIN' | 'SIGNUP';
-  noticeMessage?: string;
-  defaultReferral?: string;
+  notice?: string | null;
 }
 
-export const AuthModal: React.FC<AuthModalProps> = ({
-  isOpen,
-  onClose,
-  initialTab = 'LOGIN',
-  noticeMessage,
-  defaultReferral,
-}) => {
-  const { signIn, signUp, resendConfirmationEmail, checkUsernameUnique } = useAuth();
-  
-  const [tab, setTab] = useState<'LOGIN' | 'SIGNUP'>(initialTab);
-  const [isPendingConfirmation, setIsPendingConfirmation] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [successNotice, setSuccessNotice] = useState<string | null>(null);
+export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, notice }) => {
+  const { user, needsRegistration, signInWithGoogle, completeRegistration, signOut } = useAuth();
 
-  // Form Fields
-  const [fullName, setFullName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [termsAccepted, setTermsAccepted] = useState(false);
-  const [referredBy] = useState(defaultReferral || '');
+  const [phone, setPhone] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [checkingUsername, setCheckingUsername] = useState(false);
+  const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Username validation state
-  const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'valid' | 'invalid'>('idle');
-  const [usernameFeedback, setUsernameFeedback] = useState<string | null>(null);
+  useEffect(() => {
+    if (user?.displayName && !firstName && !lastName) {
+      const parts = user.displayName.trim().split(/\s+/);
+      setFirstName(parts[0] || '');
+      setLastName(parts.slice(1).join(' ') || '');
+    }
+  }, [user, firstName, lastName]);
 
-  // Password validation
-  const isPasswordValid = password.length >= 8 && /\d/.test(password);
+  useEffect(() => {
+    const check = validateUsername(username);
+    if (!check.valid || !user || !needsRegistration) {
+      setUsernameAvailable(null);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setCheckingUsername(true);
+      try {
+        const ok = await yomiFirestore.isUsernameAvailable(check.normalized);
+        setUsernameAvailable(ok);
+      } catch {
+        setUsernameAvailable(null);
+      } finally {
+        setCheckingUsername(false);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [username, user, needsRegistration]);
 
   if (!isOpen) return null;
 
-  const handleUsernameBlur = async () => {
-    const trimmed = username.trim().toLowerCase();
-    if (!trimmed) {
-      setUsernameStatus('idle');
-      setUsernameFeedback(null);
-      return;
-    }
-
-    setUsernameStatus('checking');
-    const result = await checkUsernameUnique(trimmed);
-    if (!result.available) {
-      setUsernameStatus('invalid');
-      setUsernameFeedback(result.error || 'Nome de usuário indisponível.');
-    } else {
-      setUsernameStatus('valid');
-      setUsernameFeedback('Nome de usuário disponível!');
+  const handleGoogleLogin = async () => {
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      await signInWithGoogle();
+      toast.success('Conta Google conectada!');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Falha ao autenticar com o Google.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleLoginSubmit = async (e: React.FormEvent) => {
+  const handleCompleteRegistration = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMessage(null);
-    setLoading(true);
+    setErrorMsg(null);
 
-    const res = await signIn(email, password);
-    setLoading(false);
+    const uCheck = validateUsername(username);
+    if (!uCheck.valid) {
+      setErrorMsg(uCheck.error || 'Apelido inválido.');
+      return;
+    }
+    const pCheck = validateBrazilianPhone(phone);
+    if (!pCheck.valid) {
+      setErrorMsg(pCheck.error || 'Telefone inválido.');
+      return;
+    }
 
-    if (res.success) {
+    setSubmitting(true);
+    try {
+      await completeRegistration({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        username: uCheck.normalized,
+        phone: pCheck.formatted,
+      });
+      toast.success('Bem-vindo à YOMI! Cadastro concluído.');
       onClose();
-    } else {
-      setErrorMessage(res.error || 'Falha ao autenticar.');
-    }
-  };
-
-  const handleSignUpSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage(null);
-
-    // Validate username format
-    if (!/^[a-zA-Z0-9_]{3,20}$/.test(username.trim())) {
-      setErrorMessage('Nome de usuário inválido. Use de 3 a 20 caracteres alfanuméricos ou underline.');
-      return;
-    }
-
-    // Validate password
-    if (!isPasswordValid) {
-      setErrorMessage('A senha deve possuir no mínimo 8 caracteres e conter pelo menos um número.');
-      return;
-    }
-
-    // Validate terms
-    if (!termsAccepted) {
-      setErrorMessage('Você deve aceitar os Termos de Uso e as Diretrizes de Conduta.');
-      return;
-    }
-
-    setLoading(true);
-    const res = await signUp({
-      email,
-      password,
-      username: username.trim().toLowerCase(),
-      full_name: fullName.trim(),
-      referred_by: referredBy || undefined,
-    });
-    setLoading(false);
-
-    if (res.success) {
-      setIsPendingConfirmation(true);
-    } else {
-      setErrorMessage(res.error || 'Falha ao criar conta.');
-    }
-  };
-
-  const handleResend = async () => {
-    if (!email) return;
-    setLoading(true);
-    const res = await resendConfirmationEmail(email);
-    setLoading(false);
-    if (res.success) {
-      setSuccessNotice('E-mail de confirmação reenviado com sucesso! Verifique sua caixa de entrada e spam.');
-    } else {
-      setErrorMessage(res.error || 'Não foi possível reenviar o e-mail no momento.');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível concluir seu cadastro.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
-      <div 
-        className="relative w-full max-w-md bg-[#121217] border border-neutral-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header / Brand */}
-        <div className="p-5 border-b border-neutral-800/80 flex items-center justify-between bg-[#16161D]">
-          <div className="flex items-center gap-2.5">
-            <SogaLogo size="sm" variant="monogram" />
-            <div>
-              <h2 className="font-serif text-lg font-bold text-neutral-100 tracking-tight">SÖGA Comics</h2>
-              <p className="text-[11px] font-sans text-neutral-400">Plataforma de Leitura Digital</p>
-            </div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs">
+      <div className="w-full max-w-md rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl overflow-hidden text-[var(--color-text)]">
+        <div className="px-6 py-4 border-b border-[var(--color-border)] flex items-center justify-between">
+          <div>
+            <h2 className="font-display text-lg font-bold">
+              {needsRegistration && user ? 'Complete seu Cadastro YOMI' : 'Entrar na YOMI'}
+            </h2>
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {needsRegistration && user
+                ? 'Escolha seu @apelido público único para desbloquear o leitor.'
+                : 'Acesso exclusivo via conta Google verificada'}
+            </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
+            className="p-1.5 rounded-lg text-[var(--color-text-muted)] hover:text-white hover:bg-white/5 cursor-pointer"
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Notice Message (Visitor prompt) */}
-        {noticeMessage && !isPendingConfirmation && (
-          <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2.5 flex items-start gap-2.5">
-            <ShieldAlert size={16} className="text-amber-500 shrink-0 mt-0.5" />
-            <p className="text-xs text-amber-200/90 font-sans leading-relaxed">
-              {noticeMessage}
-            </p>
-          </div>
-        )}
+        <div className="p-6 space-y-5">
+          {notice && (
+            <div className="p-3 rounded-xl bg-[#7526C7]/20 border border-[#7526C7]/40 text-xs text-[#E4D1FF]">
+              {notice}
+            </div>
+          )}
 
-        {/* Content Body */}
-        <div className="p-6 overflow-y-auto space-y-5">
-          {/* Pending Email Confirmation State */}
-          {isPendingConfirmation ? (
-            <div className="py-4 text-center space-y-4">
-              <div className="w-16 h-16 rounded-full bg-[#FF5500]/10 border border-[#FF5500]/30 mx-auto flex items-center justify-center text-[#FF5500] animate-bounce">
-                <Mail size={32} />
-              </div>
-              <div className="space-y-2">
-                <h3 className="font-serif text-xl font-bold text-neutral-100">
-                  Confirmação Pendente
-                </h3>
-                <p className="text-sm text-neutral-300 leading-relaxed max-w-sm mx-auto">
-                  Enviamos um link de confirmação para <strong className="text-amber-400">{email}</strong>. Clique no link recebido para ativar sua conta e desbloquear conquistas.
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-300 flex items-start gap-2">
+              <AlertCircle size={15} className="shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {!user || !needsRegistration ? (
+            <div className="space-y-4">
+              <div className="p-4 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] space-y-2 text-xs text-[var(--color-text-muted)]">
+                <div className="flex items-center gap-2 font-semibold text-[var(--color-text)]">
+                  <ShieldCheck size={16} className="text-[var(--color-primary)]" />
+                  Leitura sincronizada e segura
+                </div>
+                <p className="leading-relaxed">
+                  Visitantes podem explorar o catálogo livremente. Para abrir capítulos, salvar notas privadas, avaliar obras e comentar, entre com sua conta Google.
                 </p>
               </div>
 
-              {successNotice && (
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-emerald-400 text-xs text-center">
-                  {successNotice}
-                </div>
-              )}
-
-              {errorMessage && (
-                <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-400 text-xs text-center">
-                  {errorMessage}
-                </div>
-              )}
-
-              <div className="pt-2 flex flex-col gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleResend}
-                  disabled={loading}
-                  className="w-full py-2.5 px-4 rounded-xl border border-neutral-700 bg-neutral-800/80 hover:bg-neutral-800 text-neutral-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-                  Reenviar E-mail
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsPendingConfirmation(false);
-                    setTab('LOGIN');
-                  }}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#FF5500] hover:bg-[#e04b00] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  Ir para o Login <ArrowRight size={14} />
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleGoogleLogin()}
+                className="w-full py-3 px-4 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-semibold text-sm flex items-center justify-center gap-2.5 shadow-lg transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {submitting ? (
+                  <Loader2 size={18} className="animate-spin" />
+                ) : (
+                  <span className="w-5 h-5 rounded-full bg-white text-[#100B18] font-bold text-xs flex items-center justify-center">
+                    G
+                  </span>
+                )}
+                <span>{submitting ? 'Conectando...' : 'Continuar com Google'}</span>
+              </button>
             </div>
           ) : (
-            <>
-              {/* Tabs Switcher */}
-              <div className="grid grid-cols-2 p-1 bg-neutral-900 border border-neutral-800 rounded-xl text-xs font-semibold">
+            <form onSubmit={handleCompleteRegistration} className="space-y-4">
+              <div className="p-3 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] flex items-center justify-between text-xs">
+                <div className="min-w-0">
+                  <span className="block text-[10px] font-mono uppercase text-[var(--color-text-muted)]">
+                    E-mail Google verificado
+                  </span>
+                  <span className="font-semibold truncate block">{user.email}</span>
+                </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    setTab('LOGIN');
-                    setErrorMessage(null);
-                  }}
-                  className={`py-2 rounded-lg transition-all ${
-                    tab === 'LOGIN'
-                      ? 'bg-[#FF5500] text-white shadow-xs font-bold'
-                      : 'text-neutral-400 hover:text-neutral-200'
-                  }`}
+                  onClick={() => void signOut()}
+                  className="text-rose-400 hover:text-rose-300 inline-flex items-center gap-1 text-xs font-medium cursor-pointer shrink-0 ml-2"
                 >
-                  Entrar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTab('SIGNUP');
-                    setErrorMessage(null);
-                  }}
-                  className={`py-2 rounded-lg transition-all ${
-                    tab === 'SIGNUP'
-                      ? 'bg-[#FF5500] text-white shadow-xs font-bold'
-                      : 'text-neutral-400 hover:text-neutral-200'
-                  }`}
-                >
-                  Cadastrar
+                  <LogOut size={13} /> Trocar
                 </button>
               </div>
 
-              {/* Error Alert */}
-              {errorMessage && (
-                <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl flex items-start gap-2.5 text-xs text-red-400 animate-shake">
-                  <AlertTriangle size={15} className="shrink-0 mt-0.5" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
-
-              {/* LOGIN FORM */}
-              {tab === 'LOGIN' ? (
-                <form onSubmit={handleLoginSubmit} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-neutral-300">E-mail</label>
-                    <div className="relative">
-                      <Mail size={16} className="absolute left-3 top-3 text-neutral-500" />
-                      <input
-                        type="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="seu@email.com"
-                        className="w-full bg-[#181822] border border-neutral-800 rounded-xl pl-9 pr-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:outline-hidden focus:border-[#FF5500] transition-colors"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-medium text-neutral-300">Senha</label>
-                    </div>
-                    <div className="relative">
-                      <Lock size={16} className="absolute left-3 top-3 text-neutral-500" />
-                      <input
-                        type="password"
-                        required
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className="w-full bg-[#181822] border border-neutral-800 rounded-xl pl-9 pr-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:outline-hidden focus:border-[#FF5500] transition-colors"
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full py-2.5 rounded-xl bg-[#FF5500] hover:bg-[#e04b00] disabled:opacity-50 text-white font-semibold text-xs tracking-wide uppercase transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer mt-2"
-                  >
-                    {loading ? (
-                      <>
-                        <Loader2 size={16} className="animate-spin" />
-                        Autenticando...
-                      </>
-                    ) : (
-                      'Entrar na Minha Conta'
-                    )}
-                  </button>
-                </form>
-              ) : (
-                /* SIGNUP FORM */
-                <form onSubmit={handleSignUpSubmit} className="space-y-4">
-                  {/* Full Name */}
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-neutral-300">Nome Completo</label>
-                    <div className="relative">
-                      <UserIcon size={16} className="absolute left-3 top-3 text-neutral-500" />
-                      <input
-                        type="text"
-                        required
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        placeholder="João Silva"
-                        className="w-full bg-[#181822] border border-neutral-800 rounded-xl pl-9 pr-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:outline-hidden focus:border-[#FF5500] transition-colors"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Username with real-time uniqueness validation */}
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-medium text-neutral-300">Nome de Usuário (@)</label>
-                      <span className="text-[10px] text-neutral-500">3-20 caracteres alfanuméricos</span>
-                    </div>
-                    <div className="relative">
-                      <AtSign size={16} className="absolute left-3 top-3 text-neutral-500" />
-                      <input
-                        type="text"
-                        required
-                        value={username}
-                        onChange={(e) => {
-                          setUsername(e.target.value);
-                          setUsernameStatus('idle');
-                          setUsernameFeedback(null);
-                        }}
-                        onBlur={handleUsernameBlur}
-                        placeholder="joaosega"
-                        className={`w-full bg-[#181822] border rounded-xl pl-9 pr-9 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:outline-hidden transition-colors ${
-                          usernameStatus === 'invalid'
-                            ? 'border-red-500 focus:border-red-500'
-                            : usernameStatus === 'valid'
-                            ? 'border-emerald-500 focus:border-emerald-500'
-                            : 'border-neutral-800 focus:border-[#FF5500]'
-                        }`}
-                      />
-                      <div className="absolute right-3 top-3 text-neutral-400">
-                        {usernameStatus === 'checking' && <Loader2 size={15} className="animate-spin text-amber-500" />}
-                        {usernameStatus === 'valid' && <CheckCircle2 size={15} className="text-emerald-500" />}
-                        {usernameStatus === 'invalid' && <AlertTriangle size={15} className="text-red-500" />}
-                      </div>
-                    </div>
-                    {usernameFeedback && (
-                      <p className={`text-[11px] ${usernameStatus === 'valid' ? 'text-emerald-400' : 'text-red-400'}`}>
-                        {usernameFeedback}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Email */}
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-neutral-300">E-mail Real</label>
-                    <div className="relative">
-                      <Mail size={16} className="absolute left-3 top-3 text-neutral-500" />
-                      <input
-                        type="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="seu.email@exemplo.com"
-                        className="w-full bg-[#181822] border border-neutral-800 rounded-xl pl-9 pr-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:outline-hidden focus:border-[#FF5500] transition-colors"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Password with rules */}
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-neutral-300">Senha</label>
-                    <div className="relative">
-                      <Lock size={16} className="absolute left-3 top-3 text-neutral-500" />
-                      <input
-                        type="password"
-                        required
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Mínimo 8 caracteres com número"
-                        className="w-full bg-[#181822] border border-neutral-800 rounded-xl pl-9 pr-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:outline-hidden focus:border-[#FF5500] transition-colors"
-                      />
-                    </div>
-                    <div className="flex items-center gap-2 pt-1 text-[11px]">
-                      <span className={password.length >= 8 ? 'text-emerald-400' : 'text-neutral-500'}>
-                        ✓ 8+ caracteres
-                      </span>
-                      <span className={/\d/.test(password) ? 'text-emerald-400' : 'text-neutral-500'}>
-                        ✓ Contém número
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Card de Diretrizes e Termos de Conduta */}
-                  <div className="p-3.5 rounded-xl border border-amber-500/50 bg-amber-500/10 space-y-2">
-                    <div className="flex items-center gap-1.5 text-amber-400 font-semibold text-xs">
-                      <AlertTriangle size={15} />
-                      <span>Aviso Importante sobre Conduta:</span>
-                    </div>
-                    <p className="text-[11px] text-amber-200/90 leading-relaxed">
-                      É terminantemente proibido o uso de fotos de perfil com conteúdo explícito, violência, nudez, símbolos de ódio ou nomes de usuário ofensivos. A violação desta regra resultará no <strong>BANIMENTO PERMANENTE</strong> da conta, com <strong>PERDA TOTAL E IRREVERSÍVEL</strong> de dados, histórico de leitura, comentários e badges acumulados.
-                    </p>
-                  </div>
-
-                  {/* Mandatory Terms Checkbox */}
-                  <label className="flex items-start gap-2.5 cursor-pointer pt-1">
-                    <input
-                      type="checkbox"
-                      checked={termsAccepted}
-                      onChange={(e) => setTermsAccepted(e.target.checked)}
-                      className="mt-0.5 rounded border-neutral-700 text-[#FF5500] focus:ring-[#FF5500]"
-                    />
-                    <span className="text-xs text-neutral-300 font-sans leading-snug select-none">
-                      Li e aceito os <strong>Termos de Uso</strong> e as <strong>Diretrizes de Conduta SÖGA</strong>.
-                    </span>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--color-text-muted)] mb-1">
+                    Nome
                   </label>
+                  <input
+                    type="text"
+                    required
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="João"
+                    className="w-full text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--color-text-muted)] mb-1">
+                    Sobrenome
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="Neves"
+                    className="w-full text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)]"
+                  />
+                </div>
+              </div>
 
-                  <button
-                    type="submit"
-                    disabled={loading || !termsAccepted || usernameStatus === 'invalid' || !isPasswordValid}
-                    className="w-full py-2.5 rounded-xl bg-[#FF5500] hover:bg-[#e04b00] disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold text-xs tracking-wide uppercase transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer mt-2"
-                  >
-                    {loading ? (
-                      <>
-                        <Loader2 size={16} className="animate-spin" />
-                        Criando Conta...
-                      </>
-                    ) : (
-                      'Concluir Cadastro & Obter Badges'
-                    )}
-                  </button>
-                </form>
-              )}
-            </>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--color-text-muted)] mb-1">
+                  Apelido Público (@username — único e imutável)
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-2.5 text-xs font-mono text-[var(--color-text-muted)]">@</span>
+                  <input
+                    type="text"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                    placeholder="leitor_yomi"
+                    minLength={3}
+                    maxLength={24}
+                    className="w-full text-xs pl-7 pr-8 py-2.5 font-mono rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)]"
+                  />
+                  {checkingUsername && (
+                    <Loader2 size={14} className="animate-spin absolute right-3 top-3 text-[var(--color-text-muted)]" />
+                  )}
+                  {!checkingUsername && usernameAvailable === true && (
+                    <Check size={14} className="absolute right-3 top-3 text-emerald-400" />
+                  )}
+                </div>
+                {usernameAvailable === false && (
+                  <p className="text-[11px] text-rose-400 mt-1">Este @apelido já está em uso.</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[var(--color-text-muted)] mb-1">
+                  Telefone Celular (Brasil)
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(formatBrazilianPhone(e.target.value))}
+                  placeholder="(11) 99999-9999"
+                  className="w-full text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting || usernameAvailable === false}
+                className="w-full py-3 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-semibold text-xs uppercase tracking-wider cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+              >
+                {submitting && <Loader2 size={15} className="animate-spin" />}
+                <span>{submitting ? 'Finalizando...' : 'Concluir Cadastro e Ler'}</span>
+              </button>
+            </form>
           )}
         </div>
       </div>

@@ -1,0 +1,495 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Primitive Helpers & RBAC Identity Functions
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\.\\-@]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isRootOwner() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'john.joaoneves@gmail.com';
+    }
+
+    function hasStaffDoc() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/staffRoles/$(request.auth.uid));
+    }
+
+    function staffRoleValue() {
+      return hasStaffDoc()
+        ? get(/databases/$(database)/documents/staffRoles/$(request.auth.uid)).data.role
+        : 'READER';
+    }
+
+    function isAdmin() {
+      return isRootOwner() || staffRoleValue() in ['OWNER', 'ADMIN'];
+    }
+
+    function isModerator() {
+      return isRootOwner() || staffRoleValue() in ['OWNER', 'ADMIN', 'MODERATOR'];
+    }
+
+    function canManageCatalog() {
+      return isRootOwner() || staffRoleValue() in ['OWNER', 'ADMIN', 'EDITOR'];
+    }
+
+    // =========================================================================
+    // Validation Blueprints
+    // =========================================================================
+    function isValidUserAccount(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'first_name', 'last_name', 'full_name',
+          'email', 'phone', 'role', 'status', 'created_at'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'first_name', 'last_name', 'full_name',
+          'email', 'phone', 'avatar_url', 'bio', 'role', 'status',
+          'reading_time_minutes', 'chapters_read_count', 'created_at', 'updated_at'
+        ])
+        && data.uid is string && data.uid.size() <= 128
+        && data.username is string && data.username.matches('^[a-z0-9_]{3,24}$')
+        && data.first_name is string && data.first_name.size() >= 2 && data.first_name.size() <= 60
+        && data.last_name is string && data.last_name.size() >= 2 && data.last_name.size() <= 60
+        && data.full_name is string && data.full_name.size() >= 3 && data.full_name.size() <= 125
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20
+        && (!('avatar_url' in data) || (data.avatar_url is string && data.avatar_url.size() <= 800))
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 240))
+        && data.role in ['OWNER', 'ADMIN', 'MODERATOR', 'EDITOR', 'READER']
+        && data.status in ['ACTIVE', 'SUSPENDED', 'BANNED']
+        && (!('reading_time_minutes' in data) || (data.reading_time_minutes is number && data.reading_time_minutes >= 0))
+        && (!('chapters_read_count' in data) || (data.chapters_read_count is number && data.chapters_read_count >= 0))
+        && data.created_at is string && data.created_at.size() <= 40;
+    }
+
+    function isValidSeries(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'synopsis', 'author', 'cover_url',
+          'genres', 'status', 'language', 'published', 'created_at', 'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'slug', 'synopsis', 'author', 'artist',
+          'cover_url', 'banner_url', 'genres', 'status', 'language',
+          'rating_avg', 'rating_count', 'views_count', 'chapters_count',
+          'published', 'created_at', 'updated_at'
+        ])
+        && data.id is string && data.id.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.synopsis is string && data.synopsis.size() <= 2000
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 100
+        && data.cover_url is string && data.cover_url.size() <= 800
+        && data.genres is list && data.genres.size() <= 10
+        && (data.genres.size() == 0 || data.genres[0] is string)
+        && data.status in ['EM_LANCAMENTO', 'FINALIZADO', 'HIATO']
+        && data.language is string && data.language.size() >= 2 && data.language.size() <= 32
+        && data.published is bool
+        && data.created_at is string && data.created_at.size() <= 40
+        && data.updated_at is string && data.updated_at.size() <= 40;
+    }
+
+    function isValidChapter(data) {
+      return data.keys().hasAll([
+          'id', 'series_id', 'number', 'title', 'pages_count', 'published', 'created_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'series_id', 'number', 'title', 'volume', 'pages_count',
+          'published', 'storage_folder', 'pdf_file_name', 'created_at', 'updated_at'
+        ])
+        && data.id is string && data.id.size() <= 128
+        && data.series_id is string && data.series_id.size() <= 128
+        && data.number is number && data.number >= 0
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.pages_count is number && data.pages_count >= 0
+        && data.published is bool
+        && data.created_at is string && data.created_at.size() <= 40;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll([
+          'id', 'series_id', 'user_id', 'username', 'content', 'is_spoiler', 'status', 'created_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'series_id', 'chapter_id', 'user_id', 'username', 'user_avatar',
+          'content', 'is_spoiler', 'status', 'likes_count', 'created_at'
+        ])
+        && data.id is string && data.id.size() <= 128
+        && data.series_id is string && data.series_id.size() <= 128
+        && data.user_id is string && data.user_id.size() <= 128
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 24
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 1000
+        && data.is_spoiler is bool
+        && data.status in ['VISIBLE', 'HIDDEN', 'DELETED']
+        && data.created_at is string && data.created_at.size() <= 40;
+    }
+
+    function isValidSuggestion(data) {
+      return data.keys().hasAll([
+          'id', 'user_id', 'username', 'title', 'description',
+          'category', 'status', 'votes_count', 'created_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'user_id', 'username', 'title', 'description',
+          'category', 'status', 'votes_count', 'admin_response', 'created_at', 'updated_at'
+        ])
+        && data.id is string && data.id.size() <= 128
+        && data.user_id is string && data.user_id.size() <= 128
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 24
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 1500
+        && data.category in ['OBRA', 'RECURSO', 'CORRECAO']
+        && data.status in ['PENDENTE', 'EM_ANALISE', 'APROVADA', 'IMPLEMENTADA', 'RECUSADA']
+        && data.votes_count is number && data.votes_count >= 0
+        && (!('admin_response' in data) || (data.admin_response is string && data.admin_response.size() <= 500))
+        && data.created_at is string && data.created_at.size() <= 40;
+    }
+
+    function isValidPageNote(data) {
+      return data.keys().hasAll([
+          'id', 'user_id', 'series_id', 'chapter_id', 'page_number', 'text', 'created_at', 'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'user_id', 'series_id', 'chapter_id', 'chapter_number', 'page_number',
+          'text', 'created_at', 'updated_at'
+        ])
+        && data.user_id == request.auth.uid
+        && data.series_id is string && data.series_id.size() <= 128
+        && data.chapter_id is string && data.chapter_id.size() <= 128
+        && data.page_number is number && data.page_number >= 1
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1200;
+    }
+
+    function isValidBookmark(data) {
+      return data.keys().hasAll([
+          'id', 'user_id', 'series_id', 'chapter_id', 'chapter_number', 'page_number', 'created_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'user_id', 'series_id', 'series_title', 'chapter_id',
+          'chapter_number', 'page_number', 'note', 'created_at'
+        ])
+        && data.user_id == request.auth.uid
+        && data.page_number is number && data.page_number >= 1;
+    }
+
+    function isValidReadingProgress(data) {
+      return data.keys().hasAll([
+          'id', 'user_id', 'series_id', 'chapter_id', 'page', 'total_pages', 'percentage', 'completed', 'last_read_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'user_id', 'series_id', 'chapter_id', 'page', 'total_pages',
+          'percentage', 'scroll_position', 'reading_mode', 'completed', 'last_read_at'
+        ])
+        && data.user_id == request.auth.uid
+        && data.page is number && data.page >= 1
+        && data.percentage is number && data.percentage >= 0 && data.percentage <= 100
+        && data.completed is bool;
+    }
+
+    // =========================================================================
+    // Collections
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'ACTIVE'
+        && (
+          (isRootOwner() && incoming().role == 'OWNER')
+          || (!isRootOwner() && incoming().role == 'READER')
+        );
+      allow update: if isValidId(userId)
+        && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().username == existing().username
+        && incoming().created_at == existing().created_at
+        && (
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'first_name', 'last_name', 'full_name', 'phone',
+              'avatar_url', 'bio', 'reading_time_minutes',
+              'chapters_read_count', 'updated_at'
+            ])
+          )
+          || (
+            isRootOwner()
+            && existing().email.lower() != 'john.joaoneves@gmail.com'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'updated_at'])
+          )
+          || (
+            isAdmin()
+            && existing().email.lower() != 'john.joaoneves@gmail.com'
+            && existing().role != 'OWNER'
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updated_at'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /usernames/{username} {
+      allow get: if isValidId(username);
+      allow list: if false;
+      allow create: if isValidId(username)
+        && isVerifiedUser()
+        && username.matches('^[a-z0-9_]{3,24}$')
+        && incoming().keys().hasAll(['uid', 'username', 'created_at'])
+        && incoming().keys().hasOnly(['uid', 'username', 'created_at'])
+        && incoming().uid == request.auth.uid
+        && incoming().username == username
+        && !exists(/databases/$(database)/documents/usernames/$(username));
+      allow update, delete: if false;
+    }
+
+    match /staffRoles/{uid} {
+      allow get: if isOwner(uid) || isRootOwner() || isAdmin();
+      allow list: if isRootOwner() || isAdmin();
+      allow delete: if isValidId(uid) && isRootOwner() && uid != request.auth.uid;
+      allow update: if isValidId(uid)
+        && isRootOwner()
+        && incoming().keys().hasAll(['uid', 'email', 'role', 'assigned_by', 'updated_at'])
+        && incoming().keys().hasOnly(['uid', 'email', 'role', 'assigned_by', 'updated_at'])
+        && incoming().uid == uid
+        && incoming().email is string && incoming().email.size() <= 160
+        && incoming().role in ['OWNER', 'ADMIN', 'MODERATOR', 'EDITOR'];
+      allow create: if isValidId(uid) && (
+        (
+          isRootOwner()
+          && incoming().keys().hasAll(['uid', 'email', 'role', 'assigned_by', 'updated_at'])
+          && incoming().keys().hasOnly(['uid', 'email', 'role', 'assigned_by', 'updated_at'])
+          && incoming().uid == uid
+          && incoming().email is string && incoming().email.size() <= 160
+          && incoming().role in ['OWNER', 'ADMIN', 'MODERATOR', 'EDITOR']
+        )
+        || (
+          isVerifiedUser()
+          && request.auth.uid == uid
+          && incoming().keys().hasAll(['uid', 'email', 'role', 'assigned_by', 'updated_at'])
+          && incoming().keys().hasOnly(['uid', 'email', 'role', 'assigned_by', 'updated_at'])
+          && incoming().uid == uid
+          && incoming().email.lower() == request.auth.token.email.lower()
+          && (
+            (isRootOwner() && incoming().role == 'OWNER')
+            || (
+              exists(/databases/$(database)/documents/staffInvites/$(request.auth.token.email.lower()))
+              && incoming().role == get(/databases/$(database)/documents/staffInvites/$(request.auth.token.email.lower())).data.role
+            )
+          )
+        )
+      );
+    }
+
+    match /staffInvites/{email} {
+      allow get: if isRootOwner() || (isVerifiedUser() && request.auth.token.email.lower() == email);
+      allow list: if isRootOwner();
+      allow create, update: if isRootOwner()
+        && isValidId(email)
+        && incoming().keys().hasAll(['email', 'role', 'invited_by', 'created_at'])
+        && incoming().keys().hasOnly(['email', 'role', 'invited_by', 'created_at'])
+        && incoming().email == email
+        && incoming().role in ['ADMIN', 'MODERATOR', 'EDITOR'];
+      allow delete: if isRootOwner() || (isVerifiedUser() && request.auth.token.email.lower() == email);
+    }
+
+    match /series/{seriesId} {
+      allow get: if isValidId(seriesId) && (resource.data.published == true || canManageCatalog());
+      allow list: if resource.data.published == true || canManageCatalog();
+      allow create, update: if isValidId(seriesId) && canManageCatalog() && isValidSeries(incoming());
+      allow delete: if isValidId(seriesId) && isAdmin();
+    }
+
+    match /chapters/{chapterId} {
+      allow get: if isValidId(chapterId) && (resource.data.published == true || canManageCatalog());
+      allow list: if resource.data.published == true || canManageCatalog();
+      allow create, update: if isValidId(chapterId) && canManageCatalog() && isValidChapter(incoming());
+      allow delete: if isValidId(chapterId) && isAdmin();
+    }
+
+    match /chapterPages/{chapterId} {
+      allow get: if isValidId(chapterId) && isVerifiedUser() && (resource.data.published == true || canManageCatalog());
+      allow list: if false;
+      allow create, update: if isValidId(chapterId) && canManageCatalog()
+        && incoming().keys().hasAll(['chapter_id', 'series_id', 'published', 'pages', 'updated_at'])
+        && incoming().keys().hasOnly(['chapter_id', 'series_id', 'published', 'pages', 'updated_at'])
+        && incoming().chapter_id == chapterId
+        && incoming().pages is list && incoming().pages.size() <= 300;
+      allow delete: if isValidId(chapterId) && isAdmin();
+    }
+
+    match /readingProgress/{progressId} {
+      allow get: if isValidId(progressId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow create, update: if isValidId(progressId) && isVerifiedUser() && isValidReadingProgress(incoming());
+      allow delete: if isValidId(progressId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+    }
+
+    match /bookmarks/{bookmarkId} {
+      allow get: if isValidId(bookmarkId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow create, update: if isValidId(bookmarkId) && isVerifiedUser() && isValidBookmark(incoming());
+      allow delete: if isValidId(bookmarkId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+    }
+
+    match /pageNotes/{noteId} {
+      allow get: if isValidId(noteId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow create, update: if isValidId(noteId) && isVerifiedUser() && isValidPageNote(incoming());
+      allow delete: if isValidId(noteId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+    }
+
+    match /collections/{collectionId} {
+      allow get: if isValidId(collectionId) && (resource.data.is_public == true || (isVerifiedUser() && resource.data.user_id == request.auth.uid));
+      allow list: if resource.data.is_public == true || (isVerifiedUser() && resource.data.user_id == request.auth.uid);
+      allow create, update: if isValidId(collectionId)
+        && isVerifiedUser()
+        && incoming().user_id == request.auth.uid
+        && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 80;
+      allow delete: if isValidId(collectionId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+    }
+
+    match /comments/{commentId} {
+      allow get: if isValidId(commentId) && (resource.data.status == 'VISIBLE' || isModerator());
+      allow list: if resource.data.status == 'VISIBLE' || isModerator();
+      allow create: if isValidId(commentId)
+        && isVerifiedUser()
+        && isValidComment(incoming())
+        && incoming().user_id == request.auth.uid
+        && incoming().status == 'VISIBLE';
+      allow update: if isValidId(commentId)
+        && isValidComment(incoming())
+        && (
+          isModerator()
+          || (
+            isOwner(existing().user_id)
+            && incoming().user_id == existing().user_id
+            && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'is_spoiler', 'status'])
+          )
+        );
+      allow delete: if isValidId(commentId) && (isModerator() || (isVerifiedUser() && resource.data.user_id == request.auth.uid));
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (isModerator() || (isVerifiedUser() && resource.data.reporter_id == request.auth.uid));
+      allow list: if isModerator();
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && incoming().keys().hasAll(['id', 'reporter_id', 'reporter_username', 'target_type', 'target_id', 'reason', 'status', 'created_at'])
+        && incoming().reporter_id == request.auth.uid
+        && incoming().status == 'OPEN'
+        && incoming().reason is string && incoming().reason.size() >= 3 && incoming().reason.size() <= 500;
+      allow update: if isValidId(reportId)
+        && isModerator()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolved_by', 'updated_at'])
+        && incoming().status in ['OPEN', 'RESOLVED', 'DISMISSED'];
+      allow delete: if false;
+    }
+
+    match /suggestions/{suggestionId} {
+      allow get: if isValidId(suggestionId);
+      allow list: if true;
+      allow create: if isValidId(suggestionId)
+        && isVerifiedUser()
+        && isValidSuggestion(incoming())
+        && incoming().user_id == request.auth.uid
+        && incoming().status == 'PENDENTE'
+        && incoming().votes_count == 1;
+      allow update: if isValidId(suggestionId)
+        && isVerifiedUser()
+        && isValidSuggestion(incoming())
+        && (
+          (
+            isModerator()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'admin_response', 'updated_at'])
+          )
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['votes_count', 'updated_at'])
+            && (incoming().votes_count == existing().votes_count + 1 || incoming().votes_count == existing().votes_count - 1)
+          )
+        );
+      allow delete: if isValidId(suggestionId) && isModerator();
+    }
+
+    match /suggestionVotes/{voteId} {
+      allow get: if isValidId(voteId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow create: if isValidId(voteId)
+        && isVerifiedUser()
+        && incoming().keys().hasAll(['suggestion_id', 'user_id', 'created_at'])
+        && incoming().keys().hasOnly(['suggestion_id', 'user_id', 'created_at'])
+        && incoming().user_id == request.auth.uid
+        && voteId == incoming().suggestion_id + '_' + request.auth.uid;
+      allow delete: if isValidId(voteId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow update: if false;
+    }
+
+    match /ratings/{ratingId} {
+      allow get: if isValidId(ratingId) && isVerifiedUser();
+      allow list: if false;
+      allow create, update: if isValidId(ratingId)
+        && isVerifiedUser()
+        && incoming().keys().hasAll(['series_id', 'user_id', 'score', 'updated_at'])
+        && incoming().keys().hasOnly(['series_id', 'user_id', 'score', 'updated_at'])
+        && incoming().user_id == request.auth.uid
+        && ratingId == incoming().series_id + '_' + request.auth.uid
+        && incoming().score is number && incoming().score >= 1 && incoming().score <= 5;
+      allow delete: if false;
+    }
+
+    match /uploads/{uploadId} {
+      allow get, list: if canManageCatalog();
+      allow create, update: if isValidId(uploadId) && canManageCatalog()
+        && incoming().keys().hasAll(['id', 'series_id', 'chapter_id', 'stage', 'created_by', 'created_at', 'updated_at']);
+      allow delete: if isValidId(uploadId) && isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId)
+        && (isModerator() || canManageCatalog())
+        && incoming().keys().hasAll(['id', 'actor_uid', 'actor_email', 'actor_role', 'action', 'target_type', 'target_id', 'details', 'created_at'])
+        && incoming().actor_uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /appSettings/{settingId} {
+      allow get: if settingId == 'platform';
+      allow list: if false;
+      allow create, update: if settingId == 'platform'
+        && (isRootOwner() || isAdmin())
+        && incoming().keys().hasAll(['maintenance_mode', 'allow_new_registrations', 'adSenseReady', 'offline_downloads_enabled', 'comments_enabled', 'updated_at']);
+      allow delete: if false;
+    }
+  }
+}

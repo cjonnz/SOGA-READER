@@ -1,6 +1,5 @@
 {
-  "name": "SÖGA — Leitura Digital & Painel Administrativo",
-  "description": "Plataforma editorial completa de leitura digital e sistema administrativo SÖGA: catálogo de mangás, manhwas, webtoons e quadrinhos, leitor inteligente, upload e processamento de capítulos, gestão de usuários e comunidade.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "name": "YOMI",
+  "description": "YOMI — Leia, descubra e explore quadrinhos e mangás digitais em pt-BR.",
+  "requestFramePermissions": []
 }

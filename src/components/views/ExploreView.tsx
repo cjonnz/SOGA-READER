@@ -1,356 +1,384 @@
-import React, { useState, useEffect } from 'react';
-import { Search, Filter, SlidersHorizontal, BookOpen, History, X } from 'lucide-react';
-import { Series, SeriesType } from '../../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Search,
+  SlidersHorizontal,
+  LayoutGrid,
+  List as ListIcon,
+  Star,
+  BookOpen,
+  X,
+} from 'lucide-react';
+import { Series, SeriesStatus } from '../../types';
 import { sogaStorage } from '../../services/storage';
-import { SogaCover, SogaEmptyState } from '../ui/SogaBadge';
-import { preloadPosters } from '../../services/imageCache';
-
-const RECENT_SEARCHES_KEY = 'soga_recent_searches';
+import { useAuth } from '../../hooks/useAuth';
+import { AdSlot } from '../ui/AdSlot';
 
 interface ExploreViewProps {
   onSelectSeries: (seriesId: string) => void;
+  adSenseReady?: boolean;
 }
 
-export const ExploreView: React.FC<ExploreViewProps> = ({ onSelectSeries }) => {
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedType, setSelectedType] = useState<string>('ALL');
-  const [selectedGenre, setSelectedGenre] = useState<string>('ALL');
-  const [sortBy, setSortBy] = useState<'POPULAR' | 'RATING' | 'RECENT' | 'ALPHA'>('POPULAR');
+const RECENT_SEARCHES_KEY = 'yomi_recent_searches';
 
-  useEffect(() => {
-    const all = sogaStorage.getSeries();
-    if (all.length > 0) {
-      preloadPosters(all.map((s) => s.cover_url));
-    }
-  }, []);
-  
-  // Recent Searches state initialized from localStorage
+export const ExploreView: React.FC<ExploreViewProps> = ({
+  onSelectSeries,
+  adSenseReady = false,
+}) => {
+  const { canManageCatalog } = useAuth();
+  const [seriesList, setSeriesList] = useState<Series[]>(() => sogaStorage.getSeries());
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedGenre, setSelectedGenre] = useState<string>('ALL');
+  const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
+  const [selectedAuthor, setSelectedAuthor] = useState<string>('ALL');
+  const [selectedLanguage, setSelectedLanguage] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<'RECENT' | 'RATING' | 'VIEWS' | 'TITLE'>('RECENT');
+  const [viewMode, setViewMode] = useState<'GRID' | 'LIST'>('GRID');
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
-      return raw ? JSON.parse(raw) : [];
+      return raw ? (JSON.parse(raw) as string[]) : [];
     } catch {
       return [];
     }
   });
 
-  const saveSearchQuery = (query: string) => {
-    const trimmed = query.trim();
-    if (!trimmed || trimmed.length < 2) return;
-    setRecentSearches((prev) => {
-      const filtered = prev.filter((item) => item.toLowerCase() !== trimmed.toLowerCase());
-      const updated = [trimmed, ...filtered].slice(0, 5); // Keep exactly last 5 queries
-      try {
-        localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
-      } catch (err) {
-        console.error('Error saving recent searches', err);
-      }
-      return updated;
-    });
-  };
+  useEffect(() => {
+    const sync = () => setSeriesList(sogaStorage.getSeries());
+    const unsub = sogaStorage.subscribe(sync);
+    void sogaStorage.syncCatalogFromFirestore(canManageCatalog);
+    return () => unsub();
+  }, [canManageCatalog]);
 
-  const removeRecentSearch = (e: React.MouseEvent, itemToRemove: string) => {
-    e.stopPropagation();
-    setRecentSearches((prev) => {
-      const updated = prev.filter((item) => item !== itemToRemove);
-      try {
-        localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
-      } catch (err) {
-        console.error('Error removing recent search', err);
-      }
-      return updated;
-    });
-  };
+  const publishedList = useMemo(
+    () => seriesList.filter((s) => s.published || canManageCatalog),
+    [seriesList, canManageCatalog],
+  );
 
-  const clearAllRecentSearches = () => {
-    setRecentSearches([]);
+  const availableGenres = useMemo(() => {
+    const set = new Set<string>();
+    publishedList.forEach((s) => s.genres?.forEach((g) => set.add(g)));
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [publishedList]);
+
+  const availableAuthors = useMemo(() => {
+    const set = new Set<string>();
+    publishedList.forEach((s) => {
+      if (s.author) set.add(s.author);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [publishedList]);
+
+  const availableLanguages = useMemo(() => {
+    const set = new Set<string>();
+    publishedList.forEach((s) => {
+      if (s.language) set.add(s.language);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [publishedList]);
+
+  const handleSaveRecentSearch = (term: string) => {
+    const clean = term.trim();
+    if (!clean) return;
+    const next = [clean, ...recentSearches.filter((t) => t !== clean)].slice(0, 6);
+    setRecentSearches(next);
     try {
-      localStorage.removeItem(RECENT_SEARCHES_KEY);
-    } catch (err) {
-      console.error('Error clearing recent searches', err);
+      localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
     }
   };
 
-  // Debounced persistence when user types query
-  useEffect(() => {
-    if (!searchTerm.trim() || searchTerm.trim().length < 3) return;
-    const timer = setTimeout(() => {
-      saveSearchQuery(searchTerm);
-    }, 1200);
-    return () => clearTimeout(timer);
-  }, [searchTerm]);
-
-  const allSeries = sogaStorage.getSeries().filter((s) => s.publication_status === 'PUBLISHED');
-
-  const types: { key: string; label: string }[] = [
-    { key: 'ALL', label: 'Todos os Formatos' },
-    { key: 'MANGA', label: 'Mangá' },
-    { key: 'MANHWA', label: 'Manhwa' },
-    { key: 'MANHUA', label: 'Manhua' },
-    { key: 'WEBTOON', label: 'Webtoon' },
-    { key: 'HQ', label: 'HQ' },
-    { key: 'GRAPHIC_NOVEL', label: 'Graphic Novel' },
-  ];
-
-  // Dynamic genres with count computation
-  const availableGenres = React.useMemo(() => {
-    const genreMap = new Map<string, number>();
-    allSeries.forEach((s) => {
-      s.genres.forEach((g) => {
-        genreMap.set(g, (genreMap.get(g) || 0) + 1);
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return publishedList
+      .filter((s) => {
+        if (q) {
+          const match =
+            s.title.toLowerCase().includes(q) ||
+            s.author.toLowerCase().includes(q) ||
+            s.synopsis.toLowerCase().includes(q) ||
+            s.genres.some((g) => g.toLowerCase().includes(q));
+          if (!match) return false;
+        }
+        if (selectedGenre !== 'ALL' && !s.genres.includes(selectedGenre)) return false;
+        if (selectedStatus !== 'ALL' && s.status !== (selectedStatus as SeriesStatus)) return false;
+        if (selectedAuthor !== 'ALL' && s.author !== selectedAuthor) return false;
+        if (selectedLanguage !== 'ALL' && s.language !== selectedLanguage) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === 'RATING') return (b.rating_avg || 0) - (a.rating_avg || 0);
+        if (sortBy === 'VIEWS') return (b.views_count || 0) - (a.views_count || 0);
+        if (sortBy === 'TITLE') return a.title.localeCompare(b.title);
+        return b.updated_at.localeCompare(a.updated_at);
       });
-    });
-    // Sort genres alphabetically
-    const sorted = Array.from(genreMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-    return [{ name: 'ALL', count: allSeries.length }, ...sorted.map(([name, count]) => ({ name, count }))];
-  }, [allSeries]);
+  }, [
+    publishedList,
+    searchQuery,
+    selectedGenre,
+    selectedStatus,
+    selectedAuthor,
+    selectedLanguage,
+    sortBy,
+  ]);
 
-  // Filter & Search
-  const filtered = allSeries
-    .filter((s) => {
-      if (selectedType !== 'ALL' && s.type !== selectedType) return false;
-      if (selectedGenre !== 'ALL' && !s.genres.includes(selectedGenre)) return false;
-
-      if (searchTerm.trim()) {
-        const query = searchTerm.toLowerCase().trim();
-        const titleMatch = s.title.toLowerCase().includes(query);
-        const altMatch = s.alternative_titles?.some((alt) => alt.toLowerCase().includes(query));
-        const authorMatch = s.author.toLowerCase().includes(query);
-        const artistMatch = s.artist.toLowerCase().includes(query);
-        const tagMatch = s.tags?.some((t) => t.toLowerCase().includes(query));
-        return titleMatch || altMatch || authorMatch || artistMatch || tagMatch;
-      }
-      return true;
-    })
-    .sort((a, b) => {
-      if (sortBy === 'POPULAR') return b.readers_count - a.readers_count;
-      if (sortBy === 'RATING') return b.rating_avg - a.rating_avg;
-      if (sortBy === 'ALPHA') return a.title.localeCompare(b.title);
-      return new Date(b.publication_date).getTime() - new Date(a.publication_date).getTime();
-    });
+  const resetFilters = () => {
+    setSearchQuery('');
+    setSelectedGenre('ALL');
+    setSelectedStatus('ALL');
+    setSelectedAuthor('ALL');
+    setSelectedLanguage('ALL');
+    setSortBy('RECENT');
+  };
 
   return (
     <div className="space-y-6 pb-16">
-      {/* Header */}
-      <div className="border-b border-neutral-200 dark:border-neutral-800 pb-4">
-        <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-neutral-900 dark:text-neutral-100">
-          Descobrir Histórias
-        </h1>
-        <p className="font-sans text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-          Explore o catálogo editorial por formatos narrativos, gêneros e criadores.
-        </p>
-      </div>
-
-      {/* Search & Sort Controls */}
-      <div className="space-y-2.5">
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  saveSearchQuery(searchTerm);
-                }
-              }}
-              placeholder="Pesquise por título, autor, artista ou palavras-chave..."
-              className="w-full pl-10 pr-9 py-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 font-sans text-sm focus:outline-none focus:border-neutral-500"
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => setSearchTerm('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 p-0.5"
-                title="Limpar busca"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
-              aria-label="Ordenar obras por"
-              className="px-3 py-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 text-xs sm:text-sm font-sans focus:outline-none"
-            >
-              <option value="POPULAR">Mais Lidos</option>
-              <option value="RATING">Melhor Avaliados</option>
-              <option value="RECENT">Mais Recentes</option>
-              <option value="ALPHA">Ordem Alfabética (A-Z)</option>
-            </select>
-          </div>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold">Explorar Catálogo</h1>
+          <p className="text-xs sm:text-sm text-[var(--color-text-muted)]">
+            Filtre por gênero, status de publicação, autor e idioma diretamente do Firestore
+          </p>
         </div>
 
-        {/* Recent Searches Chips (persisting last 5 queries) */}
-        {recentSearches.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5 font-sans">
-            <div className="flex items-center gap-1 text-[11px] font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mr-1">
-              <History size={12} className="text-orange-500" />
-              <span>Buscas Recentes:</span>
-            </div>
-            {recentSearches.map((term) => (
-              <div
-                key={term}
-                onClick={() => {
-                  setSearchTerm(term);
-                  saveSearchQuery(term);
-                }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs transition-all cursor-pointer group select-none border ${
-                  searchTerm.toLowerCase() === term.toLowerCase()
-                    ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 border-neutral-900 dark:border-white shadow-xs'
-                    : 'bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700/90 text-neutral-800 dark:text-neutral-200 border-neutral-200/60 dark:border-neutral-700/60'
-                }`}
-              >
-                <span>{term}</span>
-                <button
-                  type="button"
-                  onClick={(e) => removeRecentSearch(e, term)}
-                  className="opacity-50 hover:opacity-100 hover:text-red-500 p-0.5 rounded-full transition-opacity"
-                  title={`Remover "${term}" do histórico`}
-                >
-                  <X size={10} />
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={clearAllRecentSearches}
-              className="text-[11px] text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:underline ml-1"
-            >
-              Limpar tudo
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Format Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar text-xs font-sans">
-        {types.map((t) => (
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)] w-fit">
           <button
-            key={t.key}
-            onClick={() => setSelectedType(t.key)}
-            className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition-all cursor-pointer ${
-              selectedType === t.key
-                ? 'bg-[#FF5500] text-white font-semibold shadow-2xs'
-                : 'bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 border border-[#E4E4E7] dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800'
+            type="button"
+            onClick={() => setViewMode('GRID')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+              viewMode === 'GRID'
+                ? 'bg-[var(--color-primary)] text-white'
+                : 'text-[var(--color-text-muted)] hover:text-white'
             }`}
           >
-            {t.label}
+            <LayoutGrid size={14} /> Grade
           </button>
-        ))}
+          <button
+            type="button"
+            onClick={() => setViewMode('LIST')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+              viewMode === 'LIST'
+                ? 'bg-[var(--color-primary)] text-white'
+                : 'text-[var(--color-text-muted)] hover:text-white'
+            }`}
+          >
+            <ListIcon size={14} /> Lista
+          </button>
+        </div>
       </div>
 
-      {/* Categorias e Gêneros Selector */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 font-sans">
-          <div className="flex items-center gap-2">
-            <Filter size={15} className="text-[#FF5500]" />
-            <span className="font-semibold uppercase tracking-wider text-xs">Filtrar por Gênero:</span>
-            {selectedGenre !== 'ALL' && (
-              <span className="px-2.5 py-0.5 rounded-full bg-[#FFF0EB] dark:bg-[#3D1400]/60 text-[#FF5500] font-bold text-xs">
-                {selectedGenre}
-              </span>
-            )}
+      {/* Search & Advanced Filters */}
+      <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:p-5 space-y-4">
+        <div className="relative">
+          <Search size={16} className="absolute left-3.5 top-3 text-[var(--color-text-muted)]" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleSaveRecentSearch(searchQuery);
+            }}
+            placeholder="Buscar por título, autor, gênero ou sinopse..."
+            className="w-full text-sm pl-10 pr-4 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)]"
+          />
+        </div>
+
+        {recentSearches.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
+            <span>Buscas recentes:</span>
+            {recentSearches.map((term) => (
+              <button
+                key={term}
+                type="button"
+                onClick={() => setSearchQuery(term)}
+                className="px-2.5 py-1 rounded-lg bg-[var(--color-background)] border border-[var(--color-border)] hover:border-[var(--color-primary)] text-[var(--color-text)] cursor-pointer"
+              >
+                {term}
+              </button>
+            ))}
           </div>
-          {selectedGenre !== 'ALL' && (
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-1">
+          <select
+            aria-label="Filtrar por gênero"
+            value={selectedGenre}
+            onChange={(e) => setSelectedGenre(e.target.value)}
+            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
+          >
+            <option value="ALL">Todos os Gêneros</option>
+            {availableGenres.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filtrar por status"
+            value={selectedStatus}
+            onChange={(e) => setSelectedStatus(e.target.value)}
+            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
+          >
+            <option value="ALL">Todos os Status</option>
+            <option value="EM_LANCAMENTO">Em Lançamento</option>
+            <option value="FINALIZADO">Finalizado</option>
+            <option value="HIATO">Hiato</option>
+          </select>
+
+          <select
+            aria-label="Filtrar por autor"
+            value={selectedAuthor}
+            onChange={(e) => setSelectedAuthor(e.target.value)}
+            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
+          >
+            <option value="ALL">Todos os Autores</option>
+            {availableAuthors.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filtrar por idioma"
+            value={selectedLanguage}
+            onChange={(e) => setSelectedLanguage(e.target.value)}
+            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
+          >
+            <option value="ALL">Todos os Idiomas</option>
+            {availableLanguages.map((lang) => (
+              <option key={lang} value={lang}>
+                {lang}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Ordenar por"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
+          >
+            <option value="RECENT">Mais Recentes</option>
+            <option value="RATING">Melhor Avaliados</option>
+            <option value="VIEWS">Mais Lidos</option>
+            <option value="TITLE">Ordem Alfabética</option>
+          </select>
+        </div>
+
+        <div className="flex items-center justify-between text-xs text-[var(--color-text-muted)]">
+          <span className="inline-flex items-center gap-1.5">
+            <SlidersHorizontal size={13} />
+            {filtered.length} resultado(s) encontrado(s)
+          </span>
+          {(searchQuery ||
+            selectedGenre !== 'ALL' ||
+            selectedStatus !== 'ALL' ||
+            selectedAuthor !== 'ALL' ||
+            selectedLanguage !== 'ALL') && (
             <button
-              onClick={() => setSelectedGenre('ALL')}
-              className="text-xs text-neutral-600 dark:text-neutral-400 hover:text-[#FF5500] transition-colors flex items-center gap-1 cursor-pointer font-medium"
+              type="button"
+              onClick={resetFilters}
+              className="text-[var(--color-primary)] hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
-              <span>Ver todos os gêneros</span>
-              <X size={14} />
+              <X size={13} /> Limpar filtros
             </button>
           )}
         </div>
-
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 text-xs font-sans no-scrollbar">
-          {availableGenres.map((g) => {
-            const isSelected = selectedGenre === g.name;
-            const label = g.name === 'ALL' ? 'Todos os Gêneros' : g.name;
-
-            return (
-              <button
-                key={g.name}
-                onClick={() => setSelectedGenre(g.name)}
-                className={`px-3 py-1.5 rounded-xl border transition-all whitespace-nowrap flex items-center gap-2 cursor-pointer font-medium ${
-                  isSelected
-                    ? 'border-[#FF5500] bg-[#FF5500] text-white font-bold shadow-xs'
-                    : 'border-[#E4E4E7] dark:border-neutral-800 bg-white dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:border-neutral-400 dark:hover:border-neutral-600'
-                }`}
-              >
-                <span>{label}</span>
-                <span className={`text-xs px-2 py-0.5 rounded-full font-mono font-semibold ${
-                  isSelected 
-                    ? 'bg-white/20 text-white' 
-                    : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400'
-                }`}>
-                  {g.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
       </div>
 
-      {/* Series Grid */}
+      {/* Results */}
       {filtered.length === 0 ? (
-        <SogaEmptyState
-          title="Nenhuma obra encontrada"
-          description={
-            allSeries.length === 0
-              ? 'O catálogo editorial está sincronizado com o Supabase, mas nenhuma obra foi encontrada no banco de dados.'
-              : 'Não encontramos resultados para os filtros selecionados. Tente ajustar os gêneros ou termos de busca.'
-          }
-          actionLabel={allSeries.length === 0 ? 'Atualizar Catálogo' : 'Limpar Todos os Filtros'}
-          onAction={() => {
-            if (allSeries.length === 0) {
-              sogaStorage.syncWithSupabase();
-            } else {
-              setSearchTerm('');
-              setSelectedType('ALL');
-              setSelectedGenre('ALL');
-            }
-          }}
-          icon={<BookOpen size={36} />}
-        />
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6 pt-2">
+        <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-12 text-center space-y-2">
+          <BookOpen size={30} className="mx-auto text-[var(--color-text-muted)]" />
+          <h3 className="font-display text-base font-bold">Nenhuma obra encontrada</h3>
+          <p className="text-xs text-[var(--color-text-muted)]">
+            {publishedList.length === 0
+              ? 'O catálogo publicado ainda não possui títulos cadastrados.'
+              : 'Ajuste os filtros ou a busca para visualizar mais resultados.'}
+          </p>
+        </div>
+      ) : viewMode === 'GRID' ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
           {filtered.map((s) => (
-            <div
+            <article
               key={s.id}
               onClick={() => onSelectSeries(s.id)}
-              className="group cursor-pointer space-y-2 select-none"
+              className="group rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-primary)]/70 overflow-hidden transition-all cursor-pointer flex flex-col"
             >
-              <SogaCover src={s.cover_url} alt={s.title} badge={s.type} />
-              <div>
-                <div className="flex items-center justify-between text-xs text-neutral-600 dark:text-neutral-400 font-sans mb-1">
-                  <span className="font-semibold text-neutral-700 dark:text-neutral-300">{s.genres[0]}</span>
-                  <span>{s.year}</span>
-                </div>
-                <h3 className="font-serif text-base font-bold text-neutral-900 dark:text-neutral-100 line-clamp-1 group-hover:text-[#FF5500] transition-colors">
+              <div className="aspect-[3/4] bg-[#100B18] overflow-hidden">
+                {s.cover_url ? (
+                  <img
+                    src={s.cover_url}
+                    alt={s.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center p-3 text-center font-display font-bold text-sm">
+                    {s.title}
+                  </div>
+                )}
+              </div>
+              <div className="p-3 space-y-1">
+                <h3 className="font-display text-sm font-bold truncate group-hover:text-[var(--color-primary)]">
                   {s.title}
                 </h3>
-                <p className="font-sans text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 truncate mt-0.5">
-                  {s.author}
+                <p className="text-[11px] text-[var(--color-text-muted)] truncate">
+                  {s.author} · {s.status === 'FINALIZADO' ? 'Finalizado' : s.status === 'HIATO' ? 'Hiato' : 'Em lançamento'}
                 </p>
-                <div className="flex items-center justify-between text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 mt-1.5 font-sans pt-1.5 border-t border-neutral-200 dark:border-neutral-800">
-                  <span className="font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                    ★ {s.rating_avg.toFixed(1)}
-                    {s.rating_count ? (
-                      <span className="text-xs font-normal text-neutral-500 dark:text-neutral-400">({s.rating_count})</span>
-                    ) : null}
+                <div className="flex items-center justify-between pt-1 text-[11px] font-mono text-[var(--color-text-muted)]">
+                  <span className="inline-flex items-center gap-1">
+                    <Star size={11} className="text-amber-400 fill-amber-400" />
+                    {s.rating_avg ? s.rating_avg.toFixed(1) : '—'}
                   </span>
-                  <span className="font-medium">{s.chapters_count} cap.</span>
+                  <span>{s.chapters_count || 0} cap.</span>
                 </div>
               </div>
-            </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((s) => (
+            <article
+              key={s.id}
+              onClick={() => onSelectSeries(s.id)}
+              className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-primary)]/70 p-4 flex gap-4 cursor-pointer transition-colors group"
+            >
+              {s.cover_url ? (
+                <img
+                  src={s.cover_url}
+                  alt={s.title}
+                  className="w-16 h-24 object-cover rounded-lg shrink-0"
+                />
+              ) : (
+                <div className="w-16 h-24 rounded-lg bg-[#7526C7]/25 flex items-center justify-center font-display font-bold text-sm shrink-0">
+                  {s.title.slice(0, 2).toUpperCase()}
+                </div>
+              )}
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display text-base font-bold truncate group-hover:text-[var(--color-primary)]">
+                    {s.title}
+                  </h3>
+                  <span className="text-xs font-mono text-amber-400 shrink-0">
+                    ★ {s.rating_avg ? s.rating_avg.toFixed(1) : '—'}
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  {s.author} · {s.language} · {s.genres.join(', ') || 'Sem gênero'}
+                </p>
+                <p className="text-xs text-[var(--color-text-muted)] line-clamp-2 leading-relaxed">
+                  {s.synopsis}
+                </p>
+              </div>
+            </article>
           ))}
         </div>
       )}
+
+      <AdSlot adSenseReady={adSenseReady} />
     </div>
   );
 };

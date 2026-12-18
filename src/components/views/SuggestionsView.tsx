@@ -1,251 +1,242 @@
-import React, { useState } from 'react';
-import { ThumbsUp, MessageSquare, Plus, Pin, CheckCircle2, Filter } from 'lucide-react';
-import { Suggestion, SuggestionCategory, SuggestionStatus } from '../../types';
-import { sogaStorage } from '../../services/storage';
-import { SogaButton } from '../ui/SogaButton';
-import { SogaBadge } from '../ui/SogaBadge';
-import { SogaModal } from '../ui/SogaModal';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Lightbulb, ThumbsUp, Plus, X, Loader2 } from 'lucide-react';
+import { SuggestionItem } from '../../types';
+import { yomiFirestore } from '../../services/yomiFirestore';
+import { useAuth } from '../../hooks/useAuth';
+import { toast } from '../ui/toaster';
 
-export const SuggestionsView: React.FC = () => {
-  const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
-  const [isModalOpen, setIsModalOpen] = useState(false);
+interface SuggestionsViewProps {
+  onRequireAuth?: () => void;
+}
+
+export const SuggestionsView: React.FC<SuggestionsViewProps> = ({ onRequireAuth }) => {
+  const { user, profile, isVisitor } = useAuth();
+  const [items, setItems] = useState<SuggestionItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [type, setType] = useState<SuggestionCategory>('NEW_FEATURE');
+  const [category, setCategory] = useState<SuggestionItem['category']>('OBRA');
+  const [submitting, setSubmitting] = useState(false);
 
-  const suggestions = sogaStorage.getSuggestions();
+  const loadSuggestions = useCallback(async () => {
+    setLoading(true);
+    try {
+      const list = await yomiFirestore.listSuggestions();
+      setItems(list);
+    } catch {
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const filtered = suggestions.filter((s) => {
-    if (selectedStatus === 'ALL') return true;
-    return s.status === selectedStatus;
-  });
+  useEffect(() => {
+    void loadSuggestions();
+  }, [loadSuggestions]);
 
-  const handleVote = (id: string) => {
-    sogaStorage.toggleSuggestionVote(id);
+  const handleOpenCreate = () => {
+    if (isVisitor || !user || !profile) {
+      onRequireAuth?.();
+      return;
+    }
+    setShowCreateModal(true);
   };
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleVote = async (suggestionId: string) => {
+    if (isVisitor || !user || !profile) {
+      onRequireAuth?.();
+      return;
+    }
+    try {
+      await yomiFirestore.voteSuggestion(suggestionId);
+      await loadSuggestions();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao registrar voto.');
+    }
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !description.trim()) return;
-    sogaStorage.addSuggestion({
-      title: title.trim(),
-      description: description.trim(),
-      type,
-    });
-    setTitle('');
-    setDescription('');
-    setIsModalOpen(false);
-  };
-
-  const getStatusBadge = (status: SuggestionStatus) => {
-    switch (status) {
-      case 'IMPLEMENTED':
-        return <SogaBadge variant="success" size="xs">Implementada</SogaBadge>;
-      case 'IN_DEVELOPMENT':
-        return <SogaBadge variant="accent" size="xs">Em Desenvolvimento</SogaBadge>;
-      case 'PLANNED':
-        return <SogaBadge variant="subtle" size="xs">Planejada</SogaBadge>;
-      case 'UNDER_REVIEW':
-        return <SogaBadge variant="warning" size="xs">Em Análise</SogaBadge>;
-      case 'TESTING':
-        return <SogaBadge variant="accent" size="xs">Em Testes</SogaBadge>;
-      case 'RECEIVED':
-      default:
-        return <SogaBadge variant="outline" size="xs">Recebida</SogaBadge>;
+    if (!profile) return;
+    setSubmitting(true);
+    try {
+      await yomiFirestore.createSuggestion({
+        username: profile.username,
+        title: title.trim(),
+        description: description.trim(),
+        category,
+      });
+      toast.success('Sugestão enviada à equipe editorial!');
+      setTitle('');
+      setDescription('');
+      setShowCreateModal(false);
+      await loadSuggestions();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao criar sugestão.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <div className="space-y-6 pb-16 max-w-4xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-4">
+    <div className="space-y-6 pb-16">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-neutral-900 dark:text-neutral-100">
-            Sugestões & Comunidade
+          <h1 className="font-display text-2xl font-bold flex items-center gap-2">
+            <Lightbulb size={22} className="text-[var(--color-primary)]" />
+            Pedidos & Sugestões
           </h1>
-          <p className="font-sans text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-            Compartilhe ideias para aprimorar o SÖGA e vote nas funcionalidades prioritárias.
+          <p className="text-xs sm:text-sm text-[var(--color-text-muted)]">
+            Solicite novas obras ou melhorias para a equipe YOMI e vote nas ideias da comunidade
           </p>
         </div>
 
-        <SogaButton
-          onClick={() => setIsModalOpen(true)}
-          variant="primary"
-          size="sm"
-          icon={<Plus size={15} />}
+        <button
+          type="button"
+          onClick={handleOpenCreate}
+          className="px-4 py-2.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer w-fit"
         >
+          <Plus size={15} />
           Nova Sugestão
-        </SogaButton>
+        </button>
       </div>
 
-      {/* Filter Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-sans">
-        {[
-          { key: 'ALL', label: 'Todas' },
-          { key: 'RECEIVED', label: 'Recebidas' },
-          { key: 'UNDER_REVIEW', label: 'Em Análise' },
-          { key: 'IN_DEVELOPMENT', label: 'Em Desenvolvimento' },
-          { key: 'IMPLEMENTED', label: 'Implementadas' },
-        ].map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setSelectedStatus(tab.key)}
-            className={`px-3 py-1.5 rounded-md whitespace-nowrap transition-colors ${
-              selectedStatus === tab.key
-                ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 font-semibold'
-                : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Suggestions List */}
-      <div className="space-y-3">
-        {filtered.map((sug) => (
-          <div
-            key={sug.id}
-            className={`p-4 sm:p-5 rounded-lg border transition-all ${
-              sug.is_pinned 
-                ? 'border-neutral-400 dark:border-neutral-600 bg-white dark:bg-neutral-900/90 shadow-xs' 
-                : 'border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/40'
-            }`}
-          >
-            <div className="flex items-start gap-4">
-              {/* Vote Button */}
-              <button
-                onClick={() => handleVote(sug.id)}
-                className={`flex flex-col items-center justify-center w-12 py-2 rounded-md border transition-all select-none ${
-                  sug.user_has_voted
-                    ? 'border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900'
-                    : 'border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 hover:border-neutral-400'
-                }`}
-                title={sug.user_has_voted ? 'Remover voto' : 'Votar nesta sugestão'}
-              >
-                <ThumbsUp size={15} />
-                <span className="font-mono text-xs font-bold mt-1">
-                  {sug.votes_count}
-                </span>
-              </button>
-
-              {/* Body */}
-              <div className="flex-1 min-w-0 space-y-1.5 font-sans">
-                <div className="flex items-center gap-2 flex-wrap">
-                  {sug.is_pinned && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase">
-                      <Pin size={11} /> Fixado
-                    </span>
-                  )}
-                  {getStatusBadge(sug.status)}
-                  <span className="text-[10px] text-neutral-400 uppercase tracking-wider font-semibold">
-                    {sug.type.replace('_', ' ')}
-                  </span>
+      {loading ? (
+        <div className="py-12 flex items-center justify-center text-xs text-[var(--color-text-muted)] gap-2">
+          <Loader2 size={16} className="animate-spin text-[var(--color-primary)]" />
+          Carregando sugestões do Firestore...
+        </div>
+      ) : items.length === 0 ? (
+        <div className="p-10 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] text-center text-xs text-[var(--color-text-muted)]">
+          Nenhuma sugestão registrada ainda. Envie a primeira proposta da comunidade!
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:p-5 flex items-start justify-between gap-4"
+            >
+              <div className="space-y-1.5 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[var(--color-text-muted)]">
+                  <span className="text-[var(--color-primary)]">{item.category}</span>
+                  <span>·</span>
+                  <span>{item.status}</span>
+                  <span>·</span>
+                  <span>@{item.username}</span>
                 </div>
-
-                <h3 className="font-serif text-base font-semibold text-neutral-900 dark:text-neutral-100">
-                  {sug.title}
-                </h3>
-
-                <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
-                  {sug.description}
+                <h3 className="font-display text-base font-bold">{item.title}</h3>
+                <p className="text-xs sm:text-sm text-[var(--color-text-muted)] leading-relaxed">
+                  {item.description}
                 </p>
-
-                {/* Author Info */}
-                <div className="flex items-center gap-2 text-[11px] text-neutral-400 pt-1">
-                  <img
-                    src={sug.user_avatar}
-                    alt={sug.user_name}
-                    className="w-4 h-4 rounded-full object-cover"
-                  />
-                  <span>Sugerido por {sug.user_name}</span>
-                  <span>•</span>
-                  <span>{new Date(sug.created_at).toLocaleDateString('pt-BR')}</span>
-                </div>
-
-                {/* Editorial Team Official Response */}
-                {sug.official_response && (
-                  <div className="mt-3 p-3 rounded-md bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200/80 dark:border-neutral-700/80 text-xs">
-                    <span className="font-bold text-neutral-900 dark:text-neutral-100 block mb-0.5">
-                      Resposta da Equipe Editorial SÖGA:
-                    </span>
-                    <p className="text-neutral-700 dark:text-neutral-300">
-                      {sug.official_response}
-                    </p>
+                {item.admin_response && (
+                  <div className="mt-2 p-3 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)] text-xs">
+                    <span className="font-semibold text-[var(--color-primary)]">Resposta editorial: </span>
+                    <span>{item.admin_response}</span>
                   </div>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={() => void handleVote(item.id)}
+                className={`px-3.5 py-2 rounded-xl border text-xs font-mono font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors ${
+                  item.voted_by_me
+                    ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/15 text-[var(--color-primary)]'
+                    : 'border-[var(--color-border)] hover:border-[var(--color-primary)] text-[var(--color-text)]'
+                }`}
+              >
+                <ThumbsUp size={13} />
+                {item.votes_count}
+              </button>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
-      {/* New Suggestion Modal */}
-      <SogaModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title="Enviar Nova Sugestão"
-        subtitle="Ideias para novos recursos, melhorias no leitor ou conteúdos"
-        maxWidth="md"
-      >
-        <form onSubmit={handleCreate} className="space-y-4 font-sans text-xs">
-          <div>
-            <label className="block font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
-              Categoria
-            </label>
-            <select
-              value={type}
-              onChange={(e) => setType(e.target.value as SuggestionCategory)}
-              className="w-full p-2 rounded-md border border-neutral-300 dark:border-neutral-700 bg-transparent text-neutral-800 dark:text-neutral-200 focus:outline-none"
-            >
-              <option value="NEW_FEATURE">Nova Funcionalidade</option>
-              <option value="READER_IMPROVEMENT">Melhoria no Leitor</option>
-              <option value="APP_IMPROVEMENT">Melhoria no Aplicativo</option>
-              <option value="WEB_IMPROVEMENT">Melhoria na Plataforma Web</option>
-              <option value="SERIES_SUGGESTION">Sugestão de Obra</option>
-              <option value="BUG">Problema Encontrado (Bug)</option>
-              <option value="OTHER">Outros</option>
-            </select>
-          </div>
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 border-b border-[var(--color-border)] flex items-center justify-between">
+              <h3 className="font-display text-base font-bold">Enviar Sugestão à YOMI</h3>
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="p-1.5 rounded-lg text-[var(--color-text-muted)] hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
 
-          <div>
-            <label className="block font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
-              Título da Ideia
-            </label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex: Modo Leitura Contínua sem interrupções"
-              className="w-full p-2 rounded-md border border-neutral-300 dark:border-neutral-700 bg-transparent text-neutral-800 dark:text-neutral-200 focus:outline-none text-sm"
-              required
-            />
-          </div>
+            <form onSubmit={handleCreate} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[var(--color-text-muted)] mb-1">
+                  Categoria
+                </label>
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as SuggestionItem['category'])}
+                  className="w-full text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
+                >
+                  <option value="OBRA">Pedido de Obra</option>
+                  <option value="RECURSO">Melhoria do Leitor / Site</option>
+                  <option value="CORRECAO">Correção Editorial</option>
+                </select>
+              </div>
 
-          <div>
-            <label className="block font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
-              Descrição Detalhada
-            </label>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Descreva o que gostaria de ver e como isso melhora a experiência de leitura..."
-              rows={4}
-              className="w-full p-2.5 rounded-md border border-neutral-300 dark:border-neutral-700 bg-transparent text-neutral-800 dark:text-neutral-200 focus:outline-none text-xs"
-              required
-            />
-          </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--color-text-muted)] mb-1">
+                  Título
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={120}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Nome da obra ou sugestão"
+                  className="w-full text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
+                />
+              </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <SogaButton variant="ghost" size="sm" onClick={() => setIsModalOpen(false)}>
-              Cancelar
-            </SogaButton>
-            <SogaButton variant="primary" size="sm" type="submit">
-              Publicar Sugestão
-            </SogaButton>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--color-text-muted)] mb-1">
+                  Detalhes
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  minLength={5}
+                  maxLength={1500}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Descreva o pedido..."
+                  className="w-full text-xs p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)] resize-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="px-4 py-2 text-xs text-[var(--color-text-muted)] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-5 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  {submitting ? 'Enviando...' : 'Publicar Sugestão'}
+                </button>
+              </div>
+            </form>
           </div>
-        </form>
-      </SogaModal>
+        </div>
+      )}
     </div>
   );
 };

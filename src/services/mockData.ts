@@ -154,6 +154,8 @@ export const INITIAL_SERIES: Series[] = [
     chapters_count: 3,
     source_license: 'Licenciamento Oficial D&C Studio (Exclusivo SÖGA Brasil)',
     editorial_notes: 'Destaque semanal na Home. Capítulos liberados toda sexta-feira às 19:00.',
+    language: 'Português (PT-BR)',
+    original_language: 'Coreano',
   },
   {
     id: 'soga-ventos-edo',
@@ -186,6 +188,8 @@ export const INITIAL_SERIES: Series[] = [
     chapters_count: 2,
     source_license: 'Hakusensha Intl Distribution Rights',
     editorial_notes: 'Formato clássico em páginas duplas recomendado.',
+    language: 'Português (PT-BR)',
+    original_language: 'Japonês',
   },
   {
     id: 'soga-odisseia-cyber',
@@ -218,6 +222,8 @@ export const INITIAL_SERIES: Series[] = [
     chapters_count: 2,
     source_license: 'Produção Original SÖGA Comics & Graphic Studios',
     editorial_notes: 'Colorização digital completa.',
+    language: 'Português (PT-BR)',
+    original_language: 'Português',
   },
   {
     id: 'soga-reino-cinzas',
@@ -250,6 +256,8 @@ export const INITIAL_SERIES: Series[] = [
     chapters_count: 1,
     source_license: 'Tencent Animation Partnership Rights',
     editorial_notes: 'Capítulo 2 agendado para o próximo mês.',
+    language: 'Português (PT-BR)',
+    original_language: 'Chinês',
   },
   {
     id: 'soga-eco-estrelas',
@@ -281,6 +289,8 @@ export const INITIAL_SERIES: Series[] = [
     chapters_count: 1,
     source_license: 'Independent Creator Grant SÖGA',
     editorial_notes: 'Obra concluída e amplamente premiada pela crítica.',
+    language: 'Inglês (EN)',
+    original_language: 'Inglês',
   }
 ];
 

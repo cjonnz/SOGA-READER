@@ -9,7 +9,7 @@ interface SogaLoadingProps {
 
 export const SogaLoading: React.FC<SogaLoadingProps> = ({
   size = 'md',
-  label = 'Abrindo história...',
+  label = 'Abrindo capítulo...',
   fullscreen = false,
 }) => {
   const pixelSizes = {
@@ -22,7 +22,6 @@ export const SogaLoading: React.FC<SogaLoadingProps> = ({
 
   const content = (
     <div className="flex flex-col items-center justify-center gap-3 select-none">
-      {/* SÖGA LOOP Minimalist Animation */}
       <div className="relative flex items-center justify-center" style={{ width: currentSize, height: currentSize }}>
         <svg
           width={currentSize}
@@ -30,53 +29,32 @@ export const SogaLoading: React.FC<SogaLoadingProps> = ({
           viewBox="0 0 48 48"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
-          className="text-neutral-900 dark:text-neutral-100"
+          className="text-[var(--color-primary)]"
         >
-          {/* Umlaut dots with subtle opacity pulse */}
-          <motion.circle
-            cx="19"
-            cy="10"
-            r="2"
-            fill="currentColor"
-            animate={{ opacity: [0.3, 1, 0.3] }}
-            transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
-          />
-          <motion.circle
-            cx="29"
-            cy="10"
-            r="2"
-            fill="currentColor"
-            animate={{ opacity: [0.3, 1, 0.3] }}
-            transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut', delay: 0.2 }}
-          />
-
-          {/* Background subtle ring */}
           <circle
             cx="24"
-            cy="27"
-            r="12"
+            cy="24"
+            r="16"
             stroke="currentColor"
             strokeWidth="2"
-            opacity="0.15"
+            opacity="0.18"
           />
-
-          {/* SÖGA Loop foreground aperture */}
           <motion.circle
             cx="24"
-            cy="27"
-            r="12"
+            cy="24"
+            r="16"
             stroke="currentColor"
-            strokeWidth="2.6"
+            strokeWidth="3"
             strokeLinecap="round"
-            strokeDasharray="45 30"
+            strokeDasharray="64 40"
             animate={{ rotate: 360 }}
-            transition={{ duration: 1.4, repeat: Infinity, ease: 'linear' }}
+            transition={{ duration: 1.2, repeat: Infinity, ease: 'linear' }}
           />
         </svg>
       </div>
 
       {label && (
-        <p className="text-xs font-medium tracking-wider text-neutral-500 dark:text-neutral-400 font-sans uppercase">
+        <p className="text-xs font-medium tracking-wider text-[var(--color-text-muted)] font-sans uppercase">
           {label}
         </p>
       )}
@@ -85,7 +63,7 @@ export const SogaLoading: React.FC<SogaLoadingProps> = ({
 
   if (fullscreen) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#FAF9F6] dark:bg-[#121214] amoled:bg-black transition-colors">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-background)] transition-colors">
         {content}
       </div>
     );
@@ -94,10 +72,12 @@ export const SogaLoading: React.FC<SogaLoadingProps> = ({
   return content;
 };
 
+export const YomiLoading = SogaLoading;
+
 export const SogaSkeleton: React.FC<{ className?: string }> = ({ className = '' }) => {
   return (
-    <div 
-      className={`animate-pulse bg-neutral-200/70 dark:bg-neutral-800/60 rounded-md ${className}`} 
+    <div
+      className={`animate-pulse bg-[var(--color-surface-elevated)] rounded-lg ${className}`}
     />
   );
 };

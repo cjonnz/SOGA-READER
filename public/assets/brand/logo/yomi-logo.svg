@@ -1,0 +1,26 @@
+<svg width="260" height="84" viewBox="0 0 260 84" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="YOMI Logo">
+  <defs>
+    <linearGradient id="yomiRingGrad" x1="90" y1="14" x2="148" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5F0F2" />
+      <stop offset="48%" stop-color="#F12D70" />
+      <stop offset="100%" stop-color="#D91656" />
+    </linearGradient>
+    <linearGradient id="yomiSlashGrad" x1="170" y1="62" x2="250" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F12D70" />
+      <stop offset="100%" stop-color="#E11D48" />
+    </linearGradient>
+  </defs>
+  <!-- Stylized Y -->
+  <path d="M12 14L30 14L39 32L52 12L66 14L44 45L36 62L22 60L29 44L12 14Z" fill="#F5F0F2"/>
+  <!-- Brushstroke O -->
+  <path d="M108 12C88 12 74 26 76 42C78 56 94 64 114 60C132 56 145 43 143 28C141 16 126 12 108 12ZM109 22C122 22 130 28 131 36C132 45 123 51 111 52C98 53 89 47 88 38C87 29 96 22 109 22Z" fill="url(#yomiRingGrad)"/>
+  <!-- Dynamic M -->
+  <path d="M153 56L164 15L176 15L187 34L202 15L214 15L209 56L197 56L200 32L186 48L174 32L165 56L153 56Z" fill="#F5F0F2"/>
+  <!-- Dynamic i with diamond dot -->
+  <path d="M234 10L242 17L234 24L226 17L234 10Z" fill="#F5F0F2"/>
+  <path d="M225 28L239 27L236 55L222 56L225 28Z" fill="#F5F0F2"/>
+  <!-- Red brush underline -->
+  <path d="M156 64C185 57 224 55 250 61C234 62 192 63 156 64Z" fill="url(#yomiSlashGrad)"/>
+  <!-- Tagline -->
+  <text x="130" y="79" text-anchor="middle" fill="#F5F0F2" fill-opacity="0.88" font-family="Montserrat, Inter, sans-serif" font-size="8.5" font-weight="600" letter-spacing="4.2">LEIA · DESCUBRA · EXPLORE</text>
+</svg>

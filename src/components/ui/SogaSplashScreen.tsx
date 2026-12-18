@@ -1,23 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import { SogaSymbol } from './SogaLogo';
+import { YomiSymbol } from './SogaLogo';
 
-interface SogaSplashScreenProps {
+interface YomiSplashScreenProps {
   onFinish?: () => void;
   duration?: number;
 }
 
-export const SogaSplashScreen: React.FC<SogaSplashScreenProps> = ({
+export const YomiSplashScreen: React.FC<YomiSplashScreenProps> = ({
   onFinish,
-  duration = 1800,
+  duration = 1350,
 }) => {
   const [isFadingOut, setIsFadingOut] = useState(false);
   const [isVisible, setIsVisible] = useState(true);
 
   useEffect(() => {
-    // Start fade out slightly before completion
     const fadeTimer = setTimeout(() => {
       setIsFadingOut(true);
-    }, duration - 400);
+    }, Math.max(400, duration - 350));
 
     const finishTimer = setTimeout(() => {
       setIsVisible(false);
@@ -35,7 +34,7 @@ export const SogaSplashScreen: React.FC<SogaSplashScreenProps> = ({
     setTimeout(() => {
       setIsVisible(false);
       onFinish?.();
-    }, 200);
+    }, 180);
   };
 
   if (!isVisible) return null;
@@ -43,53 +42,41 @@ export const SogaSplashScreen: React.FC<SogaSplashScreenProps> = ({
   return (
     <div
       onClick={handleDismiss}
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0B0E14] text-white select-none transition-all duration-500 ease-out cursor-pointer ${
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#100B18] text-[#F5F0F2] select-none transition-all duration-400 ease-out cursor-pointer ${
         isFadingOut ? 'opacity-0 scale-102 pointer-events-none' : 'opacity-100 scale-100'
       }`}
-      aria-label="SÖGA - Carregando experiência de leitura"
+      aria-label="YOMI - Carregando plataforma de leitura"
     >
-      {/* Background ambient lighting */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[340px] sm:w-[460px] h-[340px] sm:h-[460px] bg-[#FF5500]/20 rounded-full blur-[100px] animate-pulse" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[180px] h-[180px] bg-[#FF7700]/30 rounded-full blur-[60px]" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[320px] sm:w-[440px] h-[320px] sm:h-[440px] bg-[#7526C7]/20 rounded-full blur-[110px]" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[180px] h-[180px] bg-[#F12D70]/18 rounded-full blur-[70px]" />
       </div>
 
-      <div className="relative z-10 flex flex-col items-center text-center px-4 space-y-6">
-        {/* Animated 3D Spinning SÖGA 'S' Emblem */}
+      <div className="relative z-10 flex flex-col items-center text-center px-6 space-y-5">
         <div className="relative flex items-center justify-center">
-          {/* Glowing outer rotating halo */}
-          <div className="absolute -inset-4 rounded-full border border-[#FF5500]/30 border-dashed animate-spin-slow pointer-events-none" />
-          
-          {/* Central Logo Container with smooth continuous 3D rotation of the letter S */}
-          <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-[#121620] border-2 border-[#FF5500]/50 shadow-[0_0_40px_rgba(255,85,0,0.5)] flex items-center justify-center transform transition-transform duration-700">
-            <div className="animate-soga-spin">
-              <SogaSymbol size={64} withOrangeAccent={true} strokeWidth={3.2} />
-            </div>
+          <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-[#21132F] border border-[#7526C7]/40 shadow-2xl flex items-center justify-center p-2 animate-soga-spin">
+            <YomiSymbol size={80} className="rounded-2xl border-0" />
           </div>
         </div>
 
-        {/* Brand reveal with high-impact typography */}
-        <div className="space-y-1.5 animate-fadeInUp">
-          <div className="flex items-center justify-center tracking-[0.25em] font-extrabold text-3xl sm:text-4xl font-sans drop-shadow-md">
-            <span>S</span>
-            <span className="text-[#FF5500] drop-shadow-[0_0_15px_rgba(255,85,0,0.8)]">Ö</span>
-            <span>GA</span>
-          </div>
-          <p className="text-[11px] sm:text-xs tracking-[0.35em] text-neutral-400 uppercase font-semibold font-sans">
-            MANGÁS · HISTÓRIAS · QUADRINHOS
-          </p>
+        <div className="space-y-2 animate-fadeInUp flex flex-col items-center">
+          <img
+            src="/assets/brand/logo/yomi-logo.svg"
+            alt="YOMI — Leia · Descubra · Explore"
+            className="h-14 sm:h-16 w-auto"
+          />
         </div>
 
-        {/* Elegant loading progress line */}
-        <div className="w-48 sm:w-56 h-1 bg-white/10 rounded-full overflow-hidden mt-4">
-          <div className="h-full bg-gradient-to-r from-[#FF5500] via-[#FF8800] to-[#FF5500] rounded-full animate-soga-progress" />
+        <div className="w-48 sm:w-56 h-1 bg-white/10 rounded-full overflow-hidden mt-2">
+          <div className="h-full bg-gradient-to-r from-[#7526C7] via-[#F12D70] to-[#F12D70] rounded-full animate-soga-progress" />
         </div>
 
-        {/* Skip hint */}
-        <span className="text-[10px] text-neutral-500 font-mono tracking-wider pt-2">
+        <span className="text-[11px] text-[#B8ADCA] tracking-wider pt-1">
           Toque para entrar
         </span>
       </div>
     </div>
   );
 };
+
+export const SogaSplashScreen = YomiSplashScreen;

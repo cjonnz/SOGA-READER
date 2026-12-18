@@ -1,251 +1,81 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
-@theme {
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-serif: 'Newsreader', Georgia, serif;
-}
-
-html {
-  font-size: 16px;
-  -webkit-text-size-adjust: 100%;
-}
-
-body {
-  background-color: var(--soga-bg);
-  color: var(--soga-text);
-  font-family: var(--font-sans);
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
 :root {
-  --soga-bg: #F8FAFC;
-  --soga-surface: #FFFFFF;
-  --soga-surface-elevated: #F1F5F9;
-  --soga-surface-active: #E2E8F0;
-  --soga-text: #0F172A;
-  --soga-text-muted: #475569;
-  --soga-text-subtle: #64748B;
-  --soga-border: #E2E8F0;
-  --soga-border-subtle: #F1F5F9;
-  
-  /* SÖGA Solar Orange Identity (#FF5500) */
-  --soga-orange: #FF5500;
-  --soga-orange-hover: #E64D00;
-  --soga-orange-light: #FFF0EB;
-  --soga-orange-subtle: #FFF7F2;
-  --soga-orange-glow: rgba(255, 85, 0, 0.25);
-
-  --soga-accent: #FF5500;
-  --soga-accent-contrast: #FFFFFF;
-  --soga-danger: #DC2626;
-  --soga-success: #16A34A;
-  --soga-warning: #D97706;
+  --color-background: #100B18;
+  --color-surface: #21132F;
+  --color-surface-elevated: #2A193C;
+  --color-purple: #7526C7;
+  --color-primary: #F12D70;
+  --color-primary-hover: #D81B5E;
+  --color-text: #F5F0F2;
+  --color-text-muted: #B6A8C7;
+  --color-border: rgba(245, 240, 242, 0.12);
+  --font-display: 'Montserrat', system-ui, sans-serif;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'Orbitron', ui-monospace, SFMono-Regular, monospace;
 }
 
-.dark {
-  --soga-bg: #0B0E14;
-  --soga-surface: #121721;
-  --soga-surface-elevated: #18202D;
-  --soga-surface-active: #222C3D;
-  --soga-text: #F8FAFC;
-  --soga-text-muted: #94A3B8;
-  --soga-text-subtle: #64748B;
-  --soga-border: rgba(255, 255, 255, 0.08);
-  --soga-border-subtle: rgba(255, 255, 255, 0.04);
-  
-  /* SÖGA Solar Orange Identity in Modern Dark Mode */
-  --soga-orange: #FF5500;
-  --soga-orange-hover: #FF6A1A;
-  --soga-orange-light: #2D1405;
-  --soga-orange-subtle: #1C0C03;
-  --soga-orange-glow: rgba(255, 85, 0, 0.4);
-
-  --soga-accent: #FF5500;
-  --soga-accent-contrast: #FFFFFF;
-  --soga-danger: #EF4444;
-  --soga-success: #22C55E;
-  --soga-warning: #F59E0B;
-}
-
-.amoled {
-  --soga-bg: #000000;
-  --soga-surface: #000000;
-  --soga-surface-elevated: #0B0B0B;
-  --soga-surface-active: #141414;
-  --soga-text: #E5E5E5;
-  --soga-text-muted: #888888;
-  --soga-text-subtle: #555555;
-  --soga-border: #181818;
-  --soga-border-subtle: #101010;
-  
-  --soga-orange: #F97316;
-  --soga-orange-hover: #FB923C;
-  --soga-orange-light: #331206;
-  --soga-orange-subtle: #1A0A04;
-  --soga-orange-glow: rgba(249, 115, 22, 0.4);
-
-  --soga-accent: #F97316;
-  --soga-accent-contrast: #FFFFFF;
-  --soga-danger: #EF4444;
-  --soga-success: #22C55E;
-  --soga-warning: #F59E0B;
-}
-
-/* Custom scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(140, 140, 140, 0.25);
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(140, 140, 140, 0.45);
-}
-
-/* Reader Smooth Fade Transitions */
-@keyframes readerFadeIn {
-  from {
-    opacity: 0;
-    transform: scale(0.995);
+@layer base {
+  html,
+  body {
+    background-color: var(--color-background);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    overflow-x: hidden;
   }
-  to {
-    opacity: 1;
-    transform: scale(1);
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  input,
+  textarea,
+  select {
+    user-select: text;
   }
 }
 
-@keyframes chapterBannerFade {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 
-.animate-reader-fade {
-  animation: readerFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: opacity, transform;
-}
-
-.animate-chapter-fade {
-  animation: chapterBannerFade 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-/* SÖGA Spinning 'S' Animation on load */
-@keyframes sogaLetterSpin {
+@keyframes holoSweep {
   0% {
-    transform: rotate(0deg) scale(0.9);
-    filter: drop-shadow(0 0 10px rgba(255, 85, 0, 0.4));
+    transform: translateX(-140%) skewX(-20deg);
+    opacity: 0;
   }
-  50% {
-    transform: rotate(180deg) scale(1.08);
-    filter: drop-shadow(0 0 25px rgba(255, 85, 0, 0.9));
+  30% {
+    opacity: 0.55;
   }
   100% {
-    transform: rotate(360deg) scale(1);
-    filter: drop-shadow(0 0 15px rgba(255, 85, 0, 0.5));
-  }
-}
-
-@keyframes sogaProgress {
-  0% {
-    width: 0%;
-  }
-  60% {
-    width: 75%;
-  }
-  100% {
-    width: 100%;
-  }
-}
-
-@keyframes sogaSpinSlow {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes fadeInUp {
-  from {
+    transform: translateX(220%) skewX(-20deg);
     opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
-.animate-soga-spin {
-  animation: sogaLetterSpin 1.6s cubic-bezier(0.34, 1.25, 0.64, 1) infinite;
+.group:hover .animate-holo-sweep {
+  animation: holoSweep 1.15s ease-out forwards;
 }
 
-.animate-soga-progress {
-  animation: sogaProgress 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
-}
-
-.animate-spin-slow {
-  animation: sogaSpinSlow 12s linear infinite;
-}
-
-.animate-fadeInUp {
-  animation: fadeInUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-/* Manga Livre Card Glow on Hover */
-.glow-card {
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.glow-card:hover {
-  transform: translateY(-4px);
-  border-color: #FF5500 !important;
-  box-shadow: 0 0 25px rgba(255, 85, 0, 0.35), 0 10px 20px -5px rgba(0, 0, 0, 0.5) !important;
-}
-
-/* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
 }
-
-/* --- SEGURANÇA E PROTEÇÃO DE CONTEÚDO (ANTI-INSPECT & ANTI-DOWNLOAD) --- */
-#root {
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-@media print {
-  body {
-    display: none !important;
-  }
-}
-
-img, canvas {
-  -webkit-touch-callout: none;
-  -webkit-user-drag: none;
-  pointer-events: none;
-}
-

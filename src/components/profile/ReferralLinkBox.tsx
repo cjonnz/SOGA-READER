@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Copy, Check, Share2, Users, Gift } from 'lucide-react';
+import { Copy, Check, Users, Gift } from 'lucide-react';
 
 interface ReferralLinkBoxProps {
   username: string;
@@ -7,7 +7,8 @@ interface ReferralLinkBoxProps {
 
 export const ReferralLinkBox: React.FC<ReferralLinkBoxProps> = ({ username }) => {
   const [copied, setCopied] = useState(false);
-  const referralUrl = `https://soga-comics.vercel.app/signup?ref=${encodeURIComponent(username || 'leitor')}`;
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://yomi.app';
+  const referralUrl = `${origin}/#/?ref=${encodeURIComponent(username || 'leitor')}`;
 
   const handleCopy = async () => {
     try {
@@ -15,7 +16,6 @@ export const ReferralLinkBox: React.FC<ReferralLinkBoxProps> = ({ username }) =>
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      // Fallback
       const input = document.createElement('input');
       input.value = referralUrl;
       document.body.appendChild(input);
@@ -28,18 +28,18 @@ export const ReferralLinkBox: React.FC<ReferralLinkBoxProps> = ({ username }) =>
   };
 
   return (
-    <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-[#14141D] to-[#181824] border border-neutral-800 space-y-4">
+    <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-[#100B18] to-[#21132F] border border-[var(--color-border)] space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 font-mono text-[10px] uppercase font-bold tracking-wider">
             <Gift size={12} />
             Indicação de Amigos
           </div>
-          <h3 className="font-serif text-base sm:text-lg font-bold text-neutral-100">
+          <h3 className="font-display text-base sm:text-lg font-bold text-neutral-100">
             Convide Amigos e Desbloqueie Marcas
           </h3>
           <p className="text-xs text-neutral-400 font-sans leading-relaxed max-w-lg">
-            Compartilhe seu link exclusivo com outros leitores. Quando eles criarem e confirmarem suas contas, você desbloqueia as marcas <strong className="text-amber-400">Embaixador SÖGA</strong> e <strong className="text-amber-400">Líder da Guilda</strong>!
+            Compartilhe seu link exclusivo com outros leitores. Quando eles entrarem na plataforma, você avança nas conquistas <strong className="text-amber-400">Embaixador YOMI</strong> e <strong className="text-amber-400">Líder da Guilda</strong>!
           </p>
         </div>
         <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 hidden sm:flex items-center justify-center shrink-0">
@@ -48,7 +48,7 @@ export const ReferralLinkBox: React.FC<ReferralLinkBoxProps> = ({ username }) =>
       </div>
 
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
-        <div className="flex-1 bg-[#0E0E14] border border-neutral-800 rounded-xl px-3.5 py-2.5 text-xs font-mono text-neutral-300 truncate select-all">
+        <div className="flex-1 bg-[#100B18] border border-[var(--color-border)] rounded-xl px-3.5 py-2.5 text-xs font-mono text-neutral-300 truncate select-all">
           {referralUrl}
         </div>
         <button
@@ -56,7 +56,7 @@ export const ReferralLinkBox: React.FC<ReferralLinkBoxProps> = ({ username }) =>
           className={`px-4 py-2.5 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 ${
             copied
               ? 'bg-emerald-500 text-white'
-              : 'bg-[#FF5500] hover:bg-[#e04b00] text-white shadow-md'
+              : 'bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white shadow-md'
           }`}
         >
           {copied ? (

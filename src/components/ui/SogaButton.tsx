@@ -17,21 +17,27 @@ export const SogaButton: React.FC<SogaButtonProps> = ({
   disabled,
   ...props
 }) => {
-  const base = "inline-flex items-center justify-center font-sans font-medium transition-all duration-150 rounded-md select-none disabled:opacity-50 disabled:pointer-events-none active:scale-[0.98] cursor-pointer";
+  const base =
+    'inline-flex items-center justify-center font-sans font-medium transition-all duration-150 rounded-xl select-none disabled:opacity-45 disabled:pointer-events-none active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] cursor-pointer';
 
   const sizes = {
-    sm: "text-xs px-3 py-1.5 gap-1.5 min-h-[36px]",
-    md: "text-sm px-4 py-2 gap-2 min-h-[42px]",
-    lg: "text-base px-5 py-2.5 gap-2.5 min-h-[48px]",
+    sm: 'text-xs px-3 py-1.5 gap-1.5 min-h-[36px]',
+    md: 'text-sm px-4 py-2 gap-2 min-h-[42px]',
+    lg: 'text-base px-5 py-2.5 gap-2.5 min-h-[48px]',
   };
 
   const variants = {
-    primary: "bg-[#141414] text-white hover:bg-neutral-800 dark:bg-white dark:text-[#121214] dark:hover:bg-neutral-100 shadow-sm",
-    brand: "bg-orange-500 text-white hover:bg-orange-600 dark:bg-orange-500 dark:hover:bg-orange-600 shadow-sm font-semibold",
-    secondary: "bg-neutral-100 text-neutral-800 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:bg-neutral-700",
-    outline: "border border-neutral-300 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100/60 dark:hover:bg-neutral-800/60",
-    ghost: "text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800",
-    danger: "bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-500",
+    primary:
+      'bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)] active:bg-[var(--color-primary-active)] shadow-sm',
+    brand:
+      'bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)] active:bg-[var(--color-primary-active)] shadow-sm font-semibold',
+    secondary:
+      'bg-[var(--color-surface-elevated)] text-[var(--color-text)] hover:bg-[var(--color-surface-active)] border border-[var(--color-border)]',
+    outline:
+      'border border-[var(--color-border)] text-[var(--color-text)] hover:border-[var(--color-primary)] hover:bg-[var(--color-primary-soft)]',
+    ghost:
+      'text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-elevated)]',
+    danger: 'bg-[var(--color-danger)] text-white hover:opacity-90',
   };
 
   return (
@@ -49,3 +55,5 @@ export const SogaButton: React.FC<SogaButtonProps> = ({
     </button>
   );
 };
+
+export const YomiButton = SogaButton;

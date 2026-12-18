@@ -47,41 +47,38 @@ export const SogaModal: React.FC<SogaModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-      {/* Backdrop */}
-      <div 
-        className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity duration-200" 
-        onClick={onClose} 
+      <div
+        className="fixed inset-0 bg-[#100B18]/75 backdrop-blur-xs transition-opacity duration-200"
+        onClick={onClose}
       />
 
-      {/* Modal Container */}
-      <div 
-        className={`relative w-full ${maxWClasses[maxWidth]} bg-white dark:bg-[#18181B] amoled:bg-black rounded-lg border border-neutral-200 dark:border-neutral-800 shadow-xl overflow-hidden z-10 my-auto`}
+      <div
+        className={`relative w-full ${maxWClasses[maxWidth]} bg-[var(--color-surface)] text-[var(--color-text)] rounded-2xl border border-[var(--color-border)] shadow-2xl overflow-hidden z-10 my-auto`}
       >
-        {/* Header */}
         {(title || subtitle) && (
-          <div className="flex items-start justify-between px-6 py-5 border-b border-neutral-100 dark:border-neutral-800/70">
+          <div className="flex items-start justify-between px-6 py-5 border-b border-[var(--color-border)]">
             <div>
               {title && (
-                <h3 className="font-serif text-xl font-semibold text-neutral-900 dark:text-neutral-100">
+                <h3 className="font-serif text-xl font-bold text-[var(--color-text)]">
                   {title}
                 </h3>
               )}
               {subtitle && (
-                <p className="font-sans text-xs text-neutral-500 dark:text-neutral-400 mt-1">
+                <p className="font-sans text-xs text-[var(--color-text-muted)] mt-1">
                   {subtitle}
                 </p>
               )}
             </div>
             <button
               onClick={onClose}
-              className="p-1 rounded-md text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+              className="p-1.5 rounded-lg text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-elevated)] transition-colors cursor-pointer"
+              aria-label="Fechar"
             >
               <X size={18} />
             </button>
           </div>
         )}
 
-        {/* Content Body */}
         <div className="px-6 py-5 max-h-[75vh] overflow-y-auto">
           {children}
         </div>
@@ -89,3 +86,5 @@ export const SogaModal: React.FC<SogaModalProps> = ({
     </div>
   );
 };
+
+export const YomiModal = SogaModal;
